@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +73,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import org.fossify.commons.helpers.SHOW_ADDRESSES_FIELD
 import org.fossify.commons.helpers.SHOW_CONTACT_SOURCE_FIELD
@@ -299,9 +302,16 @@ fun EditContactScreen(
                         DropdownMenu(
                             expanded = overflowExpanded,
                             onDismissRequest = { overflowExpanded = false },
-                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.widthIn(min = 200.dp),
+                            offset = DpOffset(0.dp, 12.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
+                            val itemModifier = Modifier.heightIn(min = 56.dp)
+                            val itemPadding = PaddingValues(horizontal = 20.dp)
                             DropdownMenuItem(
+                                modifier = itemModifier,
+                                contentPadding = itemPadding,
                                 text = { Text(stringResource(R.string.manage_shown_contact_fields)) },
                                 leadingIcon = { Icon(Icons.Rounded.Tune, null) },
                                 onClick = {
@@ -311,6 +321,8 @@ fun EditContactScreen(
                             )
                             if (!state.isNewContact) {
                                 DropdownMenuItem(
+                                    modifier = itemModifier,
+                                    contentPadding = itemPadding,
                                     text = { Text(stringResource(org.fossify.commons.R.string.share)) },
                                     leadingIcon = { Icon(Icons.Rounded.Share, null) },
                                     onClick = {
@@ -320,6 +332,8 @@ fun EditContactScreen(
                                 )
                                 if (!state.isPrivate) {
                                     DropdownMenuItem(
+                                        modifier = itemModifier,
+                                        contentPadding = itemPadding,
                                         text = { Text(stringResource(org.fossify.commons.R.string.open_with)) },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                         onClick = {
@@ -329,6 +343,8 @@ fun EditContactScreen(
                                     )
                                 }
                                 DropdownMenuItem(
+                                    modifier = itemModifier,
+                                    contentPadding = itemPadding,
                                     text = {
                                         Text(
                                             text = stringResource(org.fossify.commons.R.string.delete),
@@ -366,16 +382,22 @@ fun EditContactScreen(
         val showFields = state.showFields
         val fieldShape = RoundedCornerShape(16.dp)
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // Avatar header
             Box(
                 modifier = Modifier
@@ -959,6 +981,7 @@ fun EditContactScreen(
                     }
                 }
             }
+        }
         }
     }
 }

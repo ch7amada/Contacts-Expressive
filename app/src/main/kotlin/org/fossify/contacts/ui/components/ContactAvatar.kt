@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -51,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.fossify.commons.extensions.getNameLetter
 import org.fossify.commons.models.contacts.Contact
+import org.fossify.contacts.ui.theme.LocalContactsDarkTheme
 import kotlin.math.abs
 
 private const val AVATAR_CACHE_MAX_KB = 12 * 1024
@@ -148,7 +148,7 @@ fun ContactAvatarContent(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalContactsDarkTheme.current
     val tone = ExpressiveAvatarTones[abs(name.hashCode()) % ExpressiveAvatarTones.size]
     val containerColor = if (isDark) tone.darkContainer else tone.lightContainer
     val contentColor = if (isDark) tone.darkContent else tone.lightContent
@@ -233,7 +233,7 @@ fun GroupAvatar(
     size: Dp = 44.dp,
     selected: Boolean = false,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalContactsDarkTheme.current
     val tone = ExpressiveAvatarTones[abs(title.hashCode()) % ExpressiveAvatarTones.size]
     val containerColor = if (isDark) tone.darkContainer else tone.lightContainer
     val contentColor = if (isDark) tone.darkContent else tone.lightContent

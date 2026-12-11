@@ -35,6 +35,7 @@ import org.fossify.commons.helpers.TAB_LAST_USED
 import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.helpers.isRPlus
 import org.fossify.commons.helpers.isTiramisuPlus
+import org.fossify.contacts.R
 import org.fossify.contacts.dialogs.ExportContactsDialog
 import org.fossify.contacts.dialogs.ManageAutoBackupsDialog
 import org.fossify.contacts.extensions.cancelScheduledAutomaticBackup
@@ -42,14 +43,18 @@ import org.fossify.contacts.extensions.config
 import org.fossify.contacts.extensions.scheduleNextAutomaticBackup
 import org.fossify.contacts.extensions.showImportContactsDialog
 import org.fossify.contacts.extensions.tryImportContactsFromFile
+import org.fossify.contacts.helpers.ContactsPalette
+import org.fossify.contacts.helpers.ContactsThemeMode
 import org.fossify.contacts.helpers.VcfExporter
 import org.fossify.contacts.ui.dialogs.ExpressiveRadioDialog
 import org.fossify.contacts.ui.dialogs.ExpressiveVisibleFieldsDialog
 import org.fossify.contacts.ui.dialogs.ExpressiveVisibleTabsDialog
 import org.fossify.contacts.ui.dialogs.RadioOption
+import org.fossify.contacts.ui.screens.PaletteSwatches
 import org.fossify.contacts.ui.screens.SettingsCallbacks
 import org.fossify.contacts.ui.screens.SettingsScreen
 import org.fossify.contacts.ui.screens.SettingsUiState
+import org.fossify.contacts.ui.screens.labelRes
 import org.fossify.contacts.ui.theme.ContactsExpressiveTheme
 import java.io.OutputStream
 import java.util.Locale
@@ -64,6 +69,8 @@ class SettingsActivity : SimpleActivity() {
     private var ignoredExportContactSources = HashSet<String>()
     private var uiState by mutableStateOf(SettingsUiState())
 
+    private var showThemeDialog by mutableStateOf(false)
+    private var showPaletteDialog by mutableStateOf(false)
     private var showFontSizeDialog by mutableStateOf(false)
     private var showDefaultTabDialog by mutableStateOf(false)
     private var showOnContactClickDialog by mutableStateOf(false)
@@ -76,11 +83,38 @@ class SettingsActivity : SimpleActivity() {
         refreshState()
 
         setContent {
-            ContactsExpressiveTheme {
+            ContactsExpressiveTheme(window = window) {
                 SettingsScreen(
                     state = uiState,
                     callbacks = buildCallbacks(),
                 )
+
+                if (showThemeDialog) {
+                    val options = ContactsThemeMode.entries.map { mode ->
+                        RadioOption(mode, stringResource(mode.labelRes))
+                    }
+                    ExpressiveRadioDialog(
+                        title = stringResource(R.string.appearance_theme),
+                        options = options,
+                        selectedValue = config.themeMode,
+                        onSelect = { mode -> config.themeMode = mode },
+                        onDismiss = { showThemeDialog = false },
+                    )
+                }
+
+                if (showPaletteDialog) {
+                    val options = ContactsPalette.entries.map { palette ->
+                        RadioOption(palette, stringResource(palette.labelRes))
+                    }
+                    ExpressiveRadioDialog(
+                        title = stringResource(R.string.appearance_color_palette),
+                        options = options,
+                        selectedValue = config.colorPalette,
+                        onSelect = { palette -> config.colorPalette = palette },
+                        onDismiss = { showPaletteDialog = false },
+                        trailingContent = { palette -> PaletteSwatches(palette) },
+                    )
+                }
 
                 if (showFontSizeDialog) {
                     val options = listOf(
@@ -185,7 +219,8 @@ class SettingsActivity : SimpleActivity() {
 
     private fun buildCallbacks() = SettingsCallbacks(
         onBack = { finish() },
-        onCustomizeColors = { startCustomizationActivity() },
+        onThemeClick = { showThemeDialog = true },
+        onPaletteClick = { showPaletteDialog = true },
         onFontSizeClick = { showFontSizeDialog = true },
         onLanguageClick = { launchChangeAppLanguageIntent() },
         onUseEnglishToggle = { enabled ->

@@ -1,1 +1,1 @@
-Manage your contacts privately and efficiently with vCard support
+Offline contacts, favorites, and groups with Material 3 Expressive.

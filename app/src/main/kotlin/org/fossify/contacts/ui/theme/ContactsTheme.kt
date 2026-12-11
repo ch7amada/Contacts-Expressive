@@ -1,294 +1,178 @@
 package org.fossify.contacts.ui.theme
 
 import android.app.Activity
-import android.os.Build
+import android.view.Window
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.fossify.commons.extensions.areSystemAnimationsEnabled
-import org.fossify.commons.extensions.isAutoTheme
-import org.fossify.commons.extensions.isBlackAndWhiteTheme
-import org.fossify.commons.extensions.isDynamicTheme
+import org.fossify.commons.extensions.isCredentialStorageAvailable
 import org.fossify.commons.helpers.FONT_SIZE_EXTRA_LARGE
 import org.fossify.commons.helpers.FONT_SIZE_LARGE
+import org.fossify.commons.helpers.FONT_SIZE_MEDIUM
 import org.fossify.commons.helpers.FONT_SIZE_SMALL
 import org.fossify.contacts.extensions.config
+import org.fossify.contacts.helpers.ContactsAppearance
 
-// Brand-preserving emerald/sage Material 3 tonal palette (Fossify Contacts green identity)
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF1F6A4A),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFA8F2C9),
-    onPrimaryContainer = Color(0xFF002113),
-    secondary = Color(0xFF4D6356),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCFE9D8),
-    onSecondaryContainer = Color(0xFF0A1F15),
-    tertiary = Color(0xFF3C6472),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFC0E9FA),
-    onTertiaryContainer = Color(0xFF001F29),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF5FBF5),
-    onBackground = Color(0xFF171D19),
-    surface = Color(0xFFF5FBF5),
-    onSurface = Color(0xFF171D19),
-    surfaceVariant = Color(0xFFDCE5DD),
-    onSurfaceVariant = Color(0xFF404943),
-    outline = Color(0xFF707972),
-    outlineVariant = Color(0xFFC0C9C1),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEFF5EF),
-    surfaceContainer = Color(0xFFE9EFE9),
-    surfaceContainerHigh = Color(0xFFE3EAE4),
-    surfaceContainerHighest = Color(0xFFDDE4DE),
-    inverseSurface = Color(0xFF2C322E),
-    inverseOnSurface = Color(0xFFECF2EC),
-    inversePrimary = Color(0xFF8CD5AE),
-)
+internal val LocalContactsAppearance = compositionLocalOf { ContactsAppearance() }
+internal val LocalContactsDarkTheme = compositionLocalOf { false }
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF8CD5AE),
-    onPrimary = Color(0xFF003823),
-    primaryContainer = Color(0xFF005235),
-    onPrimaryContainer = Color(0xFFA8F2C9),
-    secondary = Color(0xFFB4CCBC),
-    onSecondary = Color(0xFF203529),
-    secondaryContainer = Color(0xFF364B3F),
-    onSecondaryContainer = Color(0xFFCFE9D8),
-    tertiary = Color(0xFFA4CDDD),
-    onTertiary = Color(0xFF053542),
-    tertiaryContainer = Color(0xFF234C5A),
-    onTertiaryContainer = Color(0xFFC0E9FA),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0F1511),
-    onBackground = Color(0xFFDDE4DE),
-    surface = Color(0xFF0F1511),
-    onSurface = Color(0xFFDDE4DE),
-    surfaceVariant = Color(0xFF404943),
-    onSurfaceVariant = Color(0xFFC0C9C1),
-    outline = Color(0xFF8A938C),
-    outlineVariant = Color(0xFF404943),
-    surfaceContainerLowest = Color(0xFF0A0F0C),
-    surfaceContainerLow = Color(0xFF171D19),
-    surfaceContainer = Color(0xFF1B211D),
-    surfaceContainerHigh = Color(0xFF252B27),
-    surfaceContainerHighest = Color(0xFF303632),
-    inverseSurface = Color(0xFFDDE4DE),
-    inverseOnSurface = Color(0xFF2C322E),
-    inversePrimary = Color(0xFF1F6A4A),
-)
-
-val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
+private val ExpressiveShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-val LocalFontScaleMultiplier = staticCompositionLocalOf { 1f }
-val LocalReducedMotion = staticCompositionLocalOf { false }
+internal val ExpressiveHeroShape = RoundedCornerShape(
+    topStart = 44.dp,
+    topEnd = 20.dp,
+    bottomEnd = 44.dp,
+    bottomStart = 20.dp,
+)
 
-private fun buildExpressiveTypography(scale: Float): Typography {
-    fun s(sp: Float) = (sp * scale).sp
-    return Typography(
-        displayLarge = TextStyle(
-            fontSize = s(52f),
-            lineHeight = s(60f),
-            fontWeight = FontWeight.Normal,
-            letterSpacing = (-0.25).sp,
-        ),
-        displayMedium = TextStyle(
-            fontSize = s(40f),
-            lineHeight = s(48f),
-            fontWeight = FontWeight.Normal,
-        ),
-        displaySmall = TextStyle(
-            fontSize = s(32f),
-            lineHeight = s(40f),
-            fontWeight = FontWeight.Medium,
-        ),
-        headlineLarge = TextStyle(
-            fontSize = s(30f),
-            lineHeight = s(38f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.25).sp,
-        ),
-        headlineMedium = TextStyle(
-            fontSize = s(26f),
-            lineHeight = s(34f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.15).sp,
-        ),
-        headlineSmall = TextStyle(
-            fontSize = s(22f),
-            lineHeight = s(28f),
-            fontWeight = FontWeight.SemiBold,
-        ),
-        titleLarge = TextStyle(
-            fontSize = s(21f),
-            lineHeight = s(28f),
-            fontWeight = FontWeight.SemiBold,
-        ),
-        titleMedium = TextStyle(
-            fontSize = s(16f),
-            lineHeight = s(22f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.1.sp,
-        ),
-        titleSmall = TextStyle(
-            fontSize = s(14f),
-            lineHeight = s(20f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.1.sp,
-        ),
-        bodyLarge = TextStyle(
-            fontSize = s(16f),
-            lineHeight = s(24f),
-            fontWeight = FontWeight.Normal,
-            letterSpacing = 0.15.sp,
-        ),
-        bodyMedium = TextStyle(
-            fontSize = s(14f),
-            lineHeight = s(20f),
-            fontWeight = FontWeight.Normal,
-            letterSpacing = 0.2.sp,
-        ),
-        bodySmall = TextStyle(
-            fontSize = s(12f),
-            lineHeight = s(16f),
-            fontWeight = FontWeight.Normal,
-            letterSpacing = 0.3.sp,
-        ),
-        labelLarge = TextStyle(
-            fontSize = s(14f),
-            lineHeight = s(20f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.1.sp,
-        ),
-        labelMedium = TextStyle(
-            fontSize = s(12f),
-            lineHeight = s(16f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.4.sp,
-        ),
-        labelSmall = TextStyle(
-            fontSize = s(11f),
-            lineHeight = s(14f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.4.sp,
-        ),
+internal fun connectedRowShape(
+    first: Boolean,
+    last: Boolean,
+    outerCorner: Dp = 24.dp,
+    innerCorner: Dp = 6.dp,
+): RoundedCornerShape {
+    val top = if (first) outerCorner else innerCorner
+    val bottom = if (last) outerCorner else innerCorner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+private fun buildExpressiveTypography(scale: Float): Typography = with(Typography()) {
+    if (scale == 1f) return this
+    fun TextStyle.scaled() = copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
+    copy(
+        displayLarge = displayLarge.scaled(),
+        displayMedium = displayMedium.scaled(),
+        displaySmall = displaySmall.scaled(),
+        headlineLarge = headlineLarge.scaled(),
+        headlineMedium = headlineMedium.scaled(),
+        headlineSmall = headlineSmall.scaled(),
+        titleLarge = titleLarge.scaled(),
+        titleMedium = titleMedium.scaled(),
+        titleSmall = titleSmall.scaled(),
+        bodyLarge = bodyLarge.scaled(),
+        bodyMedium = bodyMedium.scaled(),
+        bodySmall = bodySmall.scaled(),
+        labelLarge = labelLarge.scaled(),
+        labelMedium = labelMedium.scaled(),
+        labelSmall = labelSmall.scaled(),
+        displayLargeEmphasized = displayLargeEmphasized.scaled(),
+        displayMediumEmphasized = displayMediumEmphasized.scaled(),
+        displaySmallEmphasized = displaySmallEmphasized.scaled(),
+        headlineLargeEmphasized = headlineLargeEmphasized.scaled(),
+        headlineMediumEmphasized = headlineMediumEmphasized.scaled(),
+        headlineSmallEmphasized = headlineSmallEmphasized.scaled(),
+        titleLargeEmphasized = titleLargeEmphasized.scaled(),
+        titleMediumEmphasized = titleMediumEmphasized.scaled(),
+        titleSmallEmphasized = titleSmallEmphasized.scaled(),
+        bodyLargeEmphasized = bodyLargeEmphasized.scaled(),
+        bodyMediumEmphasized = bodyMediumEmphasized.scaled(),
+        bodySmallEmphasized = bodySmallEmphasized.scaled(),
+        labelLargeEmphasized = labelLargeEmphasized.scaled(),
+        labelMediumEmphasized = labelMediumEmphasized.scaled(),
+        labelSmallEmphasized = labelSmallEmphasized.scaled(),
     )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContactsExpressiveTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    window: Window? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val config = context.config
-    val useDynamicTheme = context.isDynamicTheme()
-    val useAutoTheme = context.isAutoTheme()
-    val useBlackTheme = context.isBlackAndWhiteTheme() && config.backgroundColor == android.graphics.Color.BLACK
+    val preview = LocalInspectionMode.current
+    val configuration = LocalConfiguration.current
+    val systemDark = isSystemInDarkTheme()
+    val config = remember(context, preview) {
+        if (!preview && context.isCredentialStorageAvailable) context.config else null
+    }
+    var appearance by remember(config) { mutableStateOf(config?.appearance ?: ContactsAppearance()) }
+    var fontSize by remember(config) { mutableIntStateOf(config?.fontSize ?: FONT_SIZE_MEDIUM) }
+    var resumeCount by remember { mutableIntStateOf(0) }
 
-    val useDark = when {
-        useDynamicTheme || useAutoTheme -> darkTheme
-        useBlackTheme -> true
-        else -> {
-            val bg = config.backgroundColor
-            val red = android.graphics.Color.red(bg)
-            val green = android.graphics.Color.green(bg)
-            val blue = android.graphics.Color.blue(bg)
-            val luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255.0
-            luminance < 0.5
+    if (config != null) {
+        DisposableEffect(config) {
+            val stopObserving = config.observeAppearance { appearance = it }
+            onDispose(stopObserving)
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            appearance = config.appearance
+            fontSize = config.fontSize
+            resumeCount++
         }
     }
 
-    val useDynamic = dynamicColor &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        (useDynamicTheme || useAutoTheme)
-
-    val baseScheme: ColorScheme = when {
-        useDynamic && useDark -> dynamicDarkColorScheme(context)
-        useDynamic && !useDark -> dynamicLightColorScheme(context)
-        useDark -> DarkColorScheme
-        else -> LightColorScheme
+    val darkTheme = appearance.mode.isDark(systemDark)
+    val colorScheme = remember(context, configuration, darkTheme, appearance.palette, resumeCount) {
+        val base = context.contactsColorScheme(appearance.palette, darkTheme)
+        base.copy(surface = lerp(base.surface, base.primary, 0.04f))
     }
 
-    val colorScheme = if (useBlackTheme && useDark) {
-        baseScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0E120F),
-            surfaceContainer = Color(0xFF141916),
-            surfaceContainerHigh = Color(0xFF1D231F),
-            surfaceContainerHighest = Color(0xFF272E29),
-        )
-    } else {
-        baseScheme
-    }
-
-    val fontScale = when (config.fontSize) {
+    val fontScale = when (fontSize) {
         FONT_SIZE_SMALL -> 0.90f
         FONT_SIZE_LARGE -> 1.12f
         FONT_SIZE_EXTRA_LARGE -> 1.25f
         else -> 1.0f
     }
 
-    val reducedMotion = !context.areSystemAnimationsEnabled
+    val reducedMotion = !preview && !context.areSystemAnimationsEnabled
     val motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive()
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !useDark
-            insetsController.isAppearanceLightNavigationBars = !useDark
+            val targetWindow = window ?: (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(targetWindow, targetWindow.decorView).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
 
     CompositionLocalProvider(
-        LocalFontScaleMultiplier provides fontScale,
+        LocalContactsAppearance provides appearance,
+        LocalContactsDarkTheme provides darkTheme,
         LocalReducedMotion provides reducedMotion,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
             shapes = ExpressiveShapes,
-            typography = buildExpressiveTypography(fontScale),
+            typography = remember(fontScale) { buildExpressiveTypography(fontScale) },
             content = content,
         )
     }

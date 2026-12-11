@@ -104,6 +104,22 @@
         <item quantity="other">%d groups</item>
     </plurals>
 
+    <!-- Appearance -->
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_color_palette">Color palette</string>
+    <string name="appearance_follow_system">Follow system</string>
+    <string name="appearance_palette_indigo">Indigo</string>
+    <string name="appearance_palette_teal">Teal</string>
+    <string name="appearance_palette_violet">Violet</string>
+    <string name="appearance_palette_plum">Plum</string>
+
+    <!-- About -->
+    <string name="about_description">A Material 3 Expressive redesign of Fossify Contacts by ch7amada.</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="about_releases">GitHub releases</string>
+    <string name="about_upstream">Original Fossify Contacts project</string>
+    <string name="about_license">GNU General Public License v3.0</string>
+
     <!-- FAQ -->
     <string name="faq_1_title">I want to change what fields are visible at contacts. Can I do it?</string>
     <string name="faq_1_text">Yes, all you have to do is go in Settings -> Manage shown contact fields. There you can select what fields should be visible. Some of them are even disabled by default, so you might find some new ones there.</string>

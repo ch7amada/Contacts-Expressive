@@ -1,14 +1,19 @@
 package org.fossify.contacts.ui.screens
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,15 +24,25 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -38,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Group
@@ -73,19 +89,22 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFloatingActionButton
+import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarArrangement
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,7 +119,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -108,7 +130,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.fossify.commons.extensions.formatPhoneNumber
 import org.fossify.commons.extensions.normalizePhoneNumber
@@ -247,6 +272,7 @@ fun MainScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val gutter = if (maxWidth < 360.dp) 12.dp else 24.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail && state.enabledTabs.size > 1) {
@@ -281,40 +307,25 @@ fun MainScreen(
                         isInSelectionMode = isInSelectionMode,
                         selectedCount = if (isSelectingGroups) state.selectedGroupIds.size else state.selectedContactIds.size,
                         callbacks = callbacks,
+                        gutter = gutter,
                     )
                 },
                 bottomBar = {
                     if (!useRail && state.enabledTabs.size > 1 && !isInSelectionMode) {
-                        ShortNavigationBar {
-                            state.enabledTabs.forEach { dest ->
-                                val selected = dest == state.selectedTab
-                                ShortNavigationBarItem(
-                                    selected = selected,
-                                    onClick = { callbacks.onTabSelected(dest) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(dest.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        MainNavigationDock(state, callbacks.onTabSelected, gutter)
                     }
                 },
                 floatingActionButton = {
-                    if (!isInSelectionMode) {
+                    val motion = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = !isInSelectionMode,
+                        enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                        exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                    ) {
                         Column(
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier.padding(end = (gutter - 16.dp).coerceAtLeast(0.dp), bottom = 4.dp),
                         ) {
                             if (state.showDialpadButton) {
                                 SmallFloatingActionButton(
@@ -339,11 +350,10 @@ fun MainScreen(
                                 MainDestination.Favorites -> Icons.Rounded.Star
                                 MainDestination.Groups -> Icons.Rounded.GroupAdd
                             }
-                            FloatingActionButton(
+                            MediumFloatingActionButton(
                                 onClick = callbacks.onFabClick,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = RoundedCornerShape(20.dp),
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                contentColor = MaterialTheme.colorScheme.onTertiary,
                             ) {
                                 Icon(
                                     imageVector = fabIcon,
@@ -460,6 +470,82 @@ private fun PermissionBanner(onRequestPermission: () -> Unit) {
     }
 }
 
+@Composable
+private fun MainNavigationDock(
+    state: MainUiState,
+    onTabSelected: (MainDestination) -> Unit,
+    gutter: Dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val insets = WindowInsets.navigationBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(insets)
+            .padding(
+                horizontal = if (largeText || configuration.screenWidthDp < 360) 8.dp else gutter,
+                vertical = if (landscape) 4.dp else 12.dp,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        ShortNavigationBar(
+            modifier = Modifier
+                .widthIn(max = if (landscape && largeText) 720.dp else 560.dp)
+                .fillMaxWidth()
+                .shadow(6.dp, CircleShape)
+                .clip(CircleShape)
+                .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.24f)), CircleShape)
+                // Let each item receive its share of the dock width.
+                .wrapContentWidth(),
+            containerColor = colors.surfaceContainerHighest,
+            contentColor = colors.onSurface,
+            windowInsets = WindowInsets(0),
+            arrangement = ShortNavigationBarArrangement.EqualWeight,
+        ) {
+            state.enabledTabs.forEach { destination ->
+                val selected = destination == state.selectedTab
+                val (indicator, onIndicator) = when (destination) {
+                    MainDestination.Contacts -> colors.primary to colors.onPrimary
+                    MainDestination.Favorites -> colors.secondary to colors.onSecondary
+                    MainDestination.Groups -> colors.tertiary to colors.onTertiary
+                }
+                ShortNavigationBarItem(
+                    selected = selected,
+                    onClick = { onTabSelected(destination) },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = null,
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(destination.labelRes),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                        )
+                    },
+                    iconPosition = if (landscape) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top,
+                    colors = ShortNavigationBarItemDefaults.colors(
+                        selectedIconColor = onIndicator,
+                        selectedTextColorTopIconPosition = colors.onSurface,
+                        selectedTextColorStartIconPosition = onIndicator,
+                        selectedIndicatorColor = indicator,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant,
+                    ),
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MainTopHeader(
@@ -467,22 +553,31 @@ private fun MainTopHeader(
     isInSelectionMode: Boolean,
     selectedCount: Int,
     callbacks: MainCallbacks,
+    gutter: Dp,
 ) {
+    val insets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        .union(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .windowInsetsPadding(insets)
+            .padding(horizontal = gutter, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
             targetState = isInSelectionMode,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "topHeaderMode",
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
         ) { selecting ->
             if (selecting) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tonalElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
@@ -525,12 +620,29 @@ private fun MainTopHeader(
                     }
                 }
             } else if (state.selectedTab == MainDestination.Groups) {
-                ExpressiveDockedSearchBar(
-                    query = state.searchQuery,
-                    onQueryChange = callbacks.onSearchQueryChanged,
-                    placeholder = stringResource(R.string.search_groups),
-                    trailingActions = { MainOverflowMenu(state, callbacks) },
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExpressiveDockedSearchBar(
+                        query = state.searchQuery,
+                        onQueryChange = callbacks.onSearchQueryChanged,
+                        placeholder = stringResource(R.string.search_groups),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            toolbarContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        shape = CircleShape,
+                        expandedShadowElevation = 2.dp,
+                    ) {
+                        MainOverflowMenu(state, callbacks)
+                    }
+                }
             } else {
                 ContactListHeader(state, callbacks)
             }
@@ -613,7 +725,18 @@ private fun ContactListHeader(
                     Text(stringResource(org.fossify.commons.R.string.filter))
                 }
             }
-            MainOverflowMenu(state, callbacks)
+            HorizontalFloatingToolbar(
+                expanded = true,
+                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                    toolbarContainerColor = colors.surfaceContainerHigh,
+                    toolbarContentColor = colors.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                shape = CircleShape,
+                expandedShadowElevation = 2.dp,
+            ) {
+                MainOverflowMenu(state, callbacks)
+            }
         }
     }
 }
@@ -626,19 +749,22 @@ private fun MainOverflowMenu(
     var menuExpanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menuExpanded = true }) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = stringResource(org.fossify.commons.R.string.more_options),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Icon(Icons.Rounded.MoreVert, stringResource(org.fossify.commons.R.string.more_options))
         }
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.widthIn(min = 200.dp),
+            offset = DpOffset(0.dp, 12.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
+            val itemModifier = Modifier.heightIn(min = 56.dp)
+            val itemPadding = PaddingValues(horizontal = 20.dp)
             if (!state.showDialpadButton) {
                 DropdownMenuItem(
+                    modifier = itemModifier,
+                    contentPadding = itemPadding,
                     text = { Text(stringResource(R.string.dialpad)) },
                     leadingIcon = { Icon(Icons.Rounded.Dialpad, null) },
                     onClick = {
@@ -649,6 +775,8 @@ private fun MainOverflowMenu(
             }
             if (state.selectedTab == MainDestination.Favorites) {
                 DropdownMenuItem(
+                    modifier = itemModifier,
+                    contentPadding = itemPadding,
                     text = { Text(stringResource(org.fossify.commons.R.string.change_view_type)) },
                     leadingIcon = {
                         Icon(
@@ -667,6 +795,8 @@ private fun MainOverflowMenu(
                 )
                 if (state.favoritesViewType == VIEW_TYPE_GRID) {
                     DropdownMenuItem(
+                        modifier = itemModifier,
+                        contentPadding = itemPadding,
                         text = { Text(stringResource(org.fossify.commons.R.string.column_count)) },
                         leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
                         onClick = {
@@ -677,6 +807,8 @@ private fun MainOverflowMenu(
                 }
             }
             DropdownMenuItem(
+                modifier = itemModifier,
+                contentPadding = itemPadding,
                 text = { Text(stringResource(org.fossify.commons.R.string.settings)) },
                 leadingIcon = { Icon(Icons.Rounded.Settings, null) },
                 onClick = {
@@ -686,6 +818,8 @@ private fun MainOverflowMenu(
             )
             if (state.isGooglePlayBuild) {
                 DropdownMenuItem(
+                    modifier = itemModifier,
+                    contentPadding = itemPadding,
                     text = { Text(stringResource(org.fossify.commons.R.string.more_fossify_apps)) },
                     leadingIcon = { Icon(Icons.Rounded.Add, null) },
                     onClick = {
@@ -695,6 +829,8 @@ private fun MainOverflowMenu(
                 )
             }
             DropdownMenuItem(
+                modifier = itemModifier,
+                contentPadding = itemPadding,
                 text = { Text(stringResource(org.fossify.commons.R.string.about)) },
                 leadingIcon = { Icon(Icons.Rounded.Info, null) },
                 onClick = {
@@ -751,18 +887,26 @@ private fun ContactsListTab(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = if (letters.size >= 2) 38.dp else 16.dp,
-                top = 4.dp,
-                bottom = 112.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            modifier = Modifier.fillMaxSize(),
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxSize(),
         ) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = 24.dp,
+                    end = if (letters.size >= 2) 38.dp else 24.dp,
+                    top = 4.dp,
+                    bottom = 112.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                modifier = Modifier.fillMaxSize(),
+            ) {
             grouped.forEach { (letter, groupContacts) ->
                 item(key = "header_$letter") {
                     ExpressiveSectionHeader(title = letter, count = groupContacts.size)
@@ -813,6 +957,7 @@ private fun ContactsListTab(
                 .align(Alignment.CenterEnd)
                 .padding(bottom = 64.dp),
         )
+        }
     }
 }
 
@@ -850,7 +995,7 @@ private fun FavoritesTab(
     if (state.favoritesViewType == VIEW_TYPE_GRID) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(state.favoritesGridColumns.coerceIn(1, 6)),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
@@ -920,7 +1065,7 @@ private fun FavoritesTab(
         }
     } else {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -988,11 +1133,15 @@ private fun GroupsTab(
         return
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    Box(
         modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
     ) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+        ) {
         itemsIndexed(groups, key = { _, g -> "group_${g.id}" }) { index, group ->
             val gid = group.id ?: 0L
             val isSelected = gid in state.selectedGroupIds
@@ -1047,6 +1196,7 @@ private fun GroupsTab(
                     )
                 },
             )
+        }
         }
     }
 }
@@ -1201,9 +1351,16 @@ private fun ContactSelectionToolbar(
             DropdownMenu(
                 expanded = overflowExpanded,
                 onDismissRequest = { overflowExpanded = false },
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.widthIn(min = 200.dp),
+                offset = DpOffset(0.dp, 12.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
+                val itemModifier = Modifier.heightIn(min = 56.dp)
+                val itemPadding = PaddingValues(horizontal = 20.dp)
                 DropdownMenuItem(
+                    modifier = itemModifier,
+                    contentPadding = itemPadding,
                     text = { Text(stringResource(R.string.add_to_group)) },
                     leadingIcon = { Icon(Icons.Rounded.GroupAdd, null) },
                     onClick = {
@@ -1212,6 +1369,8 @@ private fun ContactSelectionToolbar(
                     },
                 )
                 DropdownMenuItem(
+                    modifier = itemModifier,
+                    contentPadding = itemPadding,
                     text = { Text(stringResource(R.string.send_email_to_contacts)) },
                     leadingIcon = { Icon(Icons.Rounded.Email, null) },
                     onClick = {
@@ -1221,6 +1380,8 @@ private fun ContactSelectionToolbar(
                 )
                 if (selectedContacts.size == 1) {
                     DropdownMenuItem(
+                        modifier = itemModifier,
+                        contentPadding = itemPadding,
                         text = { Text(stringResource(org.fossify.commons.R.string.create_shortcut)) },
                         leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
                         onClick = {

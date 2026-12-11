@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,6 +86,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import org.fossify.commons.models.contacts.Contact
 import org.fossify.commons.models.contacts.Group
@@ -93,6 +96,7 @@ import org.fossify.contacts.ui.components.ExpressiveAvatarStyle
 import org.fossify.contacts.ui.components.ExpressiveLoadingState
 import org.fossify.contacts.ui.components.ExpressiveSectionHeader
 import org.fossify.contacts.ui.components.rememberContactPhotoBitmap
+import org.fossify.contacts.ui.theme.ExpressiveHeroShape
 
 data class ViewPhoneRow(
     val displayValue: String,
@@ -223,9 +227,16 @@ fun ViewContactScreen(
                             DropdownMenu(
                                 expanded = overflowExpanded,
                                 onDismissRequest = { overflowExpanded = false },
-                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.widthIn(min = 200.dp),
+                                offset = DpOffset(0.dp, 12.dp),
+                                shape = MaterialTheme.shapes.extraLarge,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
+                                val itemModifier = Modifier.heightIn(min = 56.dp)
+                                val itemPadding = PaddingValues(horizontal = 20.dp)
                                 DropdownMenuItem(
+                                    modifier = itemModifier,
+                                    contentPadding = itemPadding,
                                     text = { Text(stringResource(org.fossify.commons.R.string.share)) },
                                     leadingIcon = { Icon(Icons.Rounded.Share, null) },
                                     onClick = {
@@ -235,6 +246,8 @@ fun ViewContactScreen(
                                 )
                                 if (!state.isPrivate) {
                                     DropdownMenuItem(
+                                        modifier = itemModifier,
+                                        contentPadding = itemPadding,
                                         text = { Text(stringResource(org.fossify.commons.R.string.open_with)) },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                                         onClick = {
@@ -244,6 +257,8 @@ fun ViewContactScreen(
                                     )
                                 }
                                 DropdownMenuItem(
+                                    modifier = itemModifier,
+                                    contentPadding = itemPadding,
                                     text = { Text(stringResource(R.string.manage_shown_contact_fields)) },
                                     leadingIcon = { Icon(Icons.Rounded.Tune, null) },
                                     onClick = {
@@ -252,6 +267,8 @@ fun ViewContactScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    modifier = itemModifier,
+                                    contentPadding = itemPadding,
                                     text = {
                                         Text(
                                             text = stringResource(org.fossify.commons.R.string.delete),
@@ -322,21 +339,28 @@ fun ViewContactScreen(
                             }
                         }
                     } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = 36.dp),
+                        val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            ContactHeroCard(
-                                state = state,
-                                photoImage = photoImage,
-                                onPhotoClick = { if (photoImage != null) showPhotoLightbox = true },
-                                callbacks = callbacks,
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            ContactDetailSections(state = state, callbacks = callbacks)
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 680.dp)
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = gutter)
+                                    .padding(bottom = 36.dp),
+                            ) {
+                                ContactHeroCard(
+                                    state = state,
+                                    photoImage = photoImage,
+                                    onPhotoClick = { if (photoImage != null) showPhotoLightbox = true },
+                                    callbacks = callbacks,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                ContactDetailSections(state = state, callbacks = callbacks)
+                            }
                         }
                     }
                 }
@@ -391,9 +415,11 @@ private fun ContactHeroCard(
     onPhotoClick: () -> Unit,
     callbacks: ViewContactCallbacks,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = ExpressiveHeroShape,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -420,7 +446,6 @@ private fun ContactHeroCard(
                 Text(
                     text = fullTitle,
                     style = MaterialTheme.typography.headlineMediumEmphasized,
-                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -440,7 +465,6 @@ private fun ContactHeroCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -521,7 +545,6 @@ private fun HeroQuickAction(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

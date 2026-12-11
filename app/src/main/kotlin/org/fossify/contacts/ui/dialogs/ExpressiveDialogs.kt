@@ -1,8 +1,12 @@
 package org.fossify.contacts.ui.dialogs
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,14 +30,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,10 +58,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import org.fossify.commons.extensions.getVisibleContactSources
 import org.fossify.commons.helpers.ContactsHelper
 import org.fossify.commons.helpers.SHOW_ADDRESSES_FIELD
@@ -100,6 +109,107 @@ import org.fossify.contacts.ui.components.ExpressiveDockedSearchBar
 import org.fossify.contacts.ui.components.ExpressiveLoadingState
 
 @Composable
+private fun ExpressiveDialogSurface(
+    title: String,
+    onDismiss: () -> Unit,
+    icon: ImageVector? = null,
+    isDestructive: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .semantics { paneTitle = title },
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectedDialogOptionSurface(
+    selected: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    role: Role,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val topCorner by animateDpAsState(
+        targetValue = if (selected) 16.dp else if (first) 20.dp else 6.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "Dialog option top corner",
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = if (selected) 16.dp else if (last) 20.dp else 6.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "Dialog option bottom corner",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+        animationSpec = motion.fastEffectsSpec(),
+        label = "Dialog option container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        animationSpec = motion.fastEffectsSpec(),
+        label = "Dialog option content",
+    )
+    val shape = RoundedCornerShape(
+        topStart = topCorner.coerceAtLeast(0.dp),
+        topEnd = topCorner.coerceAtLeast(0.dp),
+        bottomStart = bottomCorner.coerceAtLeast(0.dp),
+        bottomEnd = bottomCorner.coerceAtLeast(0.dp),
+    )
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(
+                if (role == Role.RadioButton) {
+                    Modifier.selectable(selected = selected, role = role, onClick = onClick)
+                } else {
+                    Modifier.clickable(role = role, onClick = onClick)
+                },
+            ),
+    ) {
+        content()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun ExpressiveConfirmationDialog(
     title: String,
     message: String,
@@ -110,23 +220,24 @@ fun ExpressiveConfirmationDialog(
     icon: ImageVector? = null,
     isDestructive: Boolean = false,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = icon?.let {
-            {
-                Icon(
-                    imageVector = it,
-                    contentDescription = null,
-                    tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
-        text = { Text(text = message, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
+    ExpressiveDialogSurface(
+        title = title,
+        onDismiss = onDismiss,
+        icon = icon,
+        isDestructive = isDestructive,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) { Text(dismissLabel) }
             Button(
                 onClick = onConfirm,
-                shape = CircleShape,
                 colors = if (isDestructive) {
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -138,13 +249,8 @@ fun ExpressiveConfirmationDialog(
             ) {
                 Text(confirmLabel)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissLabel)
-            }
-        },
-    )
+        }
+    }
 }
 
 data class RadioOption<T>(
@@ -160,71 +266,58 @@ fun <T> ExpressiveRadioDialog(
     selectedValue: T?,
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
+    trailingContent: (@Composable (T) -> Unit)? = null,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(options) { option ->
-                    val isSelected = option.value == selectedValue
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
+    ExpressiveDialogSurface(title = title, onDismiss = onDismiss) {
+        LazyColumn(
+            modifier = Modifier
+                .heightIn(max = 380.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(options) { index, option ->
+                val isSelected = option.value == selectedValue
+                ConnectedDialogOptionSurface(
+                    selected = isSelected,
+                    first = index == 0,
+                    last = index == options.lastIndex,
+                    role = Role.RadioButton,
+                    onClick = {
+                        onDismiss()
+                        onSelect(option.value)
+                    },
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.RadioButton) {
-                                onSelect(option.value)
-                                onDismiss()
-                            },
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = isSelected, onClick = null)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        RadioButton(selected = isSelected, onClick = null)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (!option.supportingText.isNullOrBlank()) {
                                 Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
+                                    text = option.supportingText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (!option.supportingText.isNullOrBlank()) {
-                                    Text(
-                                        text = option.supportingText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                         }
+                        trailingContent?.invoke(option.value)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveTextInputDialog(
     title: String,
@@ -246,47 +339,44 @@ fun ExpressiveTextInputDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    if (showError) showError = false
-                },
-                label = { Text(label) },
-                singleLine = true,
-                isError = showError,
-                supportingText = if (showError) {
-                    { Text(stringResource(org.fossify.commons.R.string.empty_name)) }
-                } else {
-                    null
-                },
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            Button(onClick = ::submit, shape = CircleShape) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
+    ExpressiveDialogSurface(title = title, onDismiss = onDismiss) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                if (showError) showError = false
+            },
+            label = { Text(label) },
+            singleLine = true,
+            isError = showError,
+            supportingText = if (showError) {
+                { Text(stringResource(org.fossify.commons.R.string.empty_name)) }
+            } else {
+                null
+            },
+            shape = MaterialTheme.shapes.large,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(org.fossify.commons.R.string.cancel))
             }
-        },
-    )
+            Button(onClick = ::submit) {
+                Text(confirmLabel)
+            }
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveSortDialog(
     showCustomSorting: Boolean,
@@ -318,86 +408,93 @@ fun ExpressiveSortDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(org.fossify.commons.R.string.sort_by)) },
-        text = {
+    ExpressiveDialogSurface(
+        title = stringResource(org.fossify.commons.R.string.sort_by),
+        onDismiss = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 380.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                sortFields.forEach { (flag, label) ->
+                sortFields.forEachIndexed { index, (flag, label) ->
                     val selected = selectedField == flag
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.RadioButton) { selectedField = flag },
+                    ConnectedDialogOptionSurface(
+                        selected = selected,
+                        first = index == 0,
+                        last = index == sortFields.lastIndex,
+                        role = Role.RadioButton,
+                        onClick = { selectedField = flag },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = selected, onClick = null)
-                            Spacer(modifier = Modifier.width(12.dp))
                             Text(text = label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
+            }
 
-                if (selectedField != SORT_BY_CUSTOM) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (selectedField != SORT_BY_CUSTOM) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalToggleButton(
+                        checked = !isDescending,
+                        onCheckedChange = { if (it) isDescending = false },
+                        modifier = Modifier.weight(1f),
                     ) {
-                        FilledTonalToggleButton(
-                            checked = !isDescending,
-                            onCheckedChange = { if (it) isDescending = false },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowUpward,
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            Text(
-                                text = stringResource(org.fossify.commons.R.string.ascending),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        FilledTonalToggleButton(
-                            checked = isDescending,
-                            onCheckedChange = { if (it) isDescending = true },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowDownward,
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            Text(
-                                text = stringResource(org.fossify.commons.R.string.descending),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = stringResource(org.fossify.commons.R.string.ascending),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    FilledTonalToggleButton(
+                        checked = isDescending,
+                        onCheckedChange = { if (it) isDescending = true },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDownward,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = stringResource(org.fossify.commons.R.string.descending),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 onClick = {
                     var sorting = selectedField
                     if (sorting != SORT_BY_CUSTOM && isDescending) {
@@ -419,15 +516,11 @@ fun ExpressiveSortDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveFilterSourcesDialog(
     onConfirmed: () -> Unit,
@@ -458,60 +551,63 @@ fun ExpressiveFilterSourcesDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(org.fossify.commons.R.string.filter)) },
-        text = {
-            if (isLoading) {
-                ExpressiveLoadingState(modifier = Modifier.height(120.dp))
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(sources, key = { it.getFullIdentifier() }) { source ->
-                        val key = source.getFullIdentifier()
-                        val checked = selectedKeys.contains(key)
-                        val title = source.publicName.ifBlank { stringResource(R.string.phone_storage) }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (checked) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
+    ExpressiveDialogSurface(
+        title = stringResource(org.fossify.commons.R.string.filter),
+        onDismiss = onDismiss,
+    ) {
+        if (isLoading) {
+            ExpressiveLoadingState(modifier = Modifier.height(120.dp))
+        } else {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(sources, key = { _, it -> it.getFullIdentifier() }) { index, source ->
+                    val key = source.getFullIdentifier()
+                    val checked = selectedKeys.contains(key)
+                    val title = source.publicName.ifBlank { stringResource(R.string.phone_storage) }
+                    ConnectedDialogOptionSurface(
+                        selected = checked,
+                        first = index == 0,
+                        last = index == sources.lastIndex,
+                        role = Role.Checkbox,
+                        onClick = {
+                            if (checked) selectedKeys.remove(key) else selectedKeys.add(key)
+                        },
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(role = Role.Checkbox) {
-                                    if (checked) selectedKeys.remove(key) else selectedKeys.add(key)
-                                },
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = title, style = MaterialTheme.typography.bodyLarge)
-                                    if (source.count >= 0) {
-                                        Text(
-                                            text = source.count.toString(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                                if (source.count >= 0) {
+                                    Text(
+                                        text = source.count.toString(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 enabled = !isLoading,
                 onClick = {
                     val ignored = sources.filter { !selectedKeys.contains(it.getFullIdentifier()) }.map {
@@ -524,15 +620,11 @@ fun ExpressiveFilterSourcesDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveVisibleFieldsDialog(
     onConfirmed: (hasChanged: Boolean) -> Unit,
@@ -563,45 +655,48 @@ fun ExpressiveVisibleFieldsDialog(
         SHOW_RINGTONE_FIELD to R.string.ringtone,
     )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_shown_contact_fields)) },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(fieldItems) { (flag, labelRes) ->
-                    val checked = mask and flag != 0
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (checked) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
+    ExpressiveDialogSurface(
+        title = stringResource(R.string.manage_shown_contact_fields),
+        onDismiss = onDismiss,
+    ) {
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 400.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(fieldItems) { index, (flag, labelRes) ->
+                val checked = mask and flag != 0
+                ConnectedDialogOptionSurface(
+                    selected = checked,
+                    first = index == 0,
+                    last = index == fieldItems.lastIndex,
+                    role = Role.Checkbox,
+                    onClick = {
+                        mask = if (checked) mask and flag.inv() else mask or flag
+                    },
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Checkbox) {
-                                mask = if (checked) mask and flag.inv() else mask or flag
-                            },
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = null)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
-                        }
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 onClick = {
                     val changed = context.config.showContactFields != mask
                     context.config.showContactFields = mask
@@ -611,15 +706,11 @@ fun ExpressiveVisibleFieldsDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveVisibleTabsDialog(
     onConfirmed: () -> Unit,
@@ -634,42 +725,45 @@ fun ExpressiveVisibleTabsDialog(
         TAB_GROUPS to org.fossify.commons.R.string.groups_tab,
     )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(org.fossify.commons.R.string.manage_shown_tabs)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                tabItems.forEach { (flag, labelRes) ->
-                    val checked = mask and flag != 0
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (checked) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
+    ExpressiveDialogSurface(
+        title = stringResource(org.fossify.commons.R.string.manage_shown_tabs),
+        onDismiss = onDismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            tabItems.forEachIndexed { index, (flag, labelRes) ->
+                val checked = mask and flag != 0
+                ConnectedDialogOptionSurface(
+                    selected = checked,
+                    first = index == 0,
+                    last = index == tabItems.lastIndex,
+                    role = Role.Checkbox,
+                    onClick = {
+                        mask = if (checked) mask and flag.inv() else mask or flag
+                    },
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Checkbox) {
-                                mask = if (checked) mask and flag.inv() else mask or flag
-                            },
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = null)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
-                        }
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(text = stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 onClick = {
                     context.config.showTabs = if (mask == 0) ALL_TABS_MASK else mask
                     onConfirmed()
@@ -678,15 +772,11 @@ fun ExpressiveVisibleTabsDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveSelectContactsDialog(
     title: String,
@@ -712,63 +802,60 @@ fun ExpressiveSelectContactsDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveDockedSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.search_contacts),
-                )
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+    ExpressiveDialogSurface(title = title, onDismiss = onDismiss) {
+        ExpressiveDockedSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = stringResource(R.string.search_contacts),
+        )
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(filtered, key = { _, it -> it.id }) { index, contact ->
+                val isSelected = selectedIds.contains(contact.id)
+                ConnectedDialogOptionSurface(
+                    selected = isSelected,
+                    first = index == 0,
+                    last = index == filtered.lastIndex,
+                    role = Role.Checkbox,
+                    onClick = {
+                        if (isSelected) selectedIds.remove(contact.id) else selectedIds.add(contact.id)
+                    },
                 ) {
-                    items(filtered, key = { it.id }) { contact ->
-                        val isSelected = selectedIds.contains(contact.id)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(role = Role.Checkbox) {
-                                    if (isSelected) selectedIds.remove(contact.id) else selectedIds.add(contact.id)
-                                },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ContactAvatar(
-                                    contact = contact,
-                                    size = 38.dp,
-                                    selected = isSelected,
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = contact.getNameToDisplay(),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Checkbox(checked = isSelected, onCheckedChange = null)
-                            }
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ContactAvatar(
+                            contact = contact,
+                            size = 38.dp,
+                            selected = isSelected,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = contact.getNameToDisplay(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Checkbox(checked = isSelected, onCheckedChange = null)
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 onClick = {
                     val selectedSet = selectedIds.toSet()
                     val added = ArrayList(allContacts.filter { it.id in selectedSet && it.id !in initiallySelectedIds })
@@ -779,15 +866,11 @@ fun ExpressiveSelectContactsDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveSelectGroupsDialog(
     groups: List<Group>,
@@ -801,58 +884,59 @@ fun ExpressiveSelectGroupsDialog(
             addAll(initiallySelected.mapNotNull { it.id })
         }
     }
+    val sortedGroups = remember(groups) { groups.sortedBy { it.title.lowercase() } }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.groups)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+    ExpressiveDialogSurface(
+        title = stringResource(R.string.groups),
+        onDismiss = onDismiss,
+    ) {
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 320.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(sortedGroups, key = { _, it -> it.id ?: 0L }) { index, group ->
+                val gid = group.id ?: return@itemsIndexed
+                val checked = selectedIds.contains(gid)
+                ConnectedDialogOptionSurface(
+                    selected = checked,
+                    first = index == 0,
+                    last = index == sortedGroups.lastIndex,
+                    role = Role.Checkbox,
+                    onClick = {
+                        if (checked) selectedIds.remove(gid) else selectedIds.add(gid)
+                    },
                 ) {
-                    items(groups.sortedBy { it.title.lowercase() }, key = { it.id ?: 0L }) { group ->
-                        val gid = group.id ?: return@items
-                        val checked = selectedIds.contains(gid)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (checked) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(role = Role.Checkbox) {
-                                    if (checked) selectedIds.remove(gid) else selectedIds.add(gid)
-                                },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(text = group.title, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(text = group.title, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                FilledTonalButton(
-                    onClick = onCreateNewGroupClick,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.create_new_group))
-                }
             }
-        },
-        confirmButton = {
+        }
+        FilledTonalButton(
+            onClick = onCreateNewGroupClick,
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.create_new_group))
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(org.fossify.commons.R.string.cancel))
+            }
             Button(
-                shape = CircleShape,
                 onClick = {
                     val result = ArrayList(groups.filter { it.id in selectedIds })
                     onConfirm(result)
@@ -861,13 +945,8 @@ fun ExpressiveSelectGroupsDialog(
             ) {
                 Text(stringResource(org.fossify.commons.R.string.ok))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -876,49 +955,45 @@ fun ExpressiveChooseSocialDialog(
     onActionSelected: (SocialAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.select_account)) },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 320.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(actions, key = { it.dataId }) { action ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ExpressiveDialogSurface(
+        title = stringResource(R.string.select_account),
+        onDismiss = onDismiss,
+    ) {
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 320.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(actions, key = { _, it -> it.dataId }) { index, action ->
+                ConnectedDialogOptionSurface(
+                    selected = false,
+                    first = index == 0,
+                    last = index == actions.lastIndex,
+                    role = Role.Button,
+                    onClick = {
+                        onActionSelected(action)
+                        onDismiss()
+                    },
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                onActionSelected(action)
-                                onDismiss()
-                            },
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = action.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }

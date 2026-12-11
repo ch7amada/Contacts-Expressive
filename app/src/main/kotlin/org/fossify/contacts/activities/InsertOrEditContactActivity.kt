@@ -10,19 +10,32 @@ import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -40,7 +53,9 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarArrangement
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +66,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.fossify.commons.extensions.checkAppSideloading
@@ -202,29 +219,67 @@ class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
             },
             bottomBar = {
                 if (showFavoritesTab) {
-                    ShortNavigationBar {
-                        ShortNavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == 0) Icons.Rounded.Person else Icons.Outlined.Person,
-                                    contentDescription = null,
-                                )
-                            },
-                            label = { Text(stringResource(org.fossify.commons.R.string.contacts_tab)) },
-                        )
-                        ShortNavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == 1) Icons.Rounded.Star else Icons.Outlined.StarOutline,
-                                    contentDescription = null,
-                                )
-                            },
-                            label = { Text(stringResource(org.fossify.commons.R.string.favorites_tab)) },
-                        )
+                    val colors = MaterialTheme.colorScheme
+                    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(bottomInsets)
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ShortNavigationBar(
+                            modifier = Modifier
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .shadow(6.dp, CircleShape)
+                                .clip(CircleShape)
+                                .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.24f)), CircleShape)
+                                .wrapContentWidth(),
+                            containerColor = colors.surfaceContainerHighest,
+                            contentColor = colors.onSurface,
+                            windowInsets = WindowInsets(0),
+                            arrangement = ShortNavigationBarArrangement.EqualWeight,
+                        ) {
+                            ShortNavigationBarItem(
+                                selected = selectedTab == 0,
+                                onClick = { selectedTab = 0 },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == 0) Icons.Rounded.Person else Icons.Outlined.Person,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = { Text(stringResource(org.fossify.commons.R.string.contacts_tab)) },
+                                colors = ShortNavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.onPrimary,
+                                    selectedTextColorTopIconPosition = colors.onSurface,
+                                    selectedIndicatorColor = colors.primary,
+                                    unselectedIconColor = colors.onSurfaceVariant,
+                                    unselectedTextColor = colors.onSurfaceVariant,
+                                ),
+                            )
+                            ShortNavigationBarItem(
+                                selected = selectedTab == 1,
+                                onClick = { selectedTab = 1 },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selectedTab == 1) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = { Text(stringResource(org.fossify.commons.R.string.favorites_tab)) },
+                                colors = ShortNavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.onSecondary,
+                                    selectedTextColorTopIconPosition = colors.onSurface,
+                                    selectedIndicatorColor = colors.secondary,
+                                    unselectedIconColor = colors.onSurfaceVariant,
+                                    unselectedTextColor = colors.onSurfaceVariant,
+                                ),
+                            )
+                        }
                     }
                 }
             },

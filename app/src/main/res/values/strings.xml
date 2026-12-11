@@ -65,6 +65,7 @@
     <string name="search_contacts">Search contacts</string>
     <string name="search_favorites">Search favorites</string>
     <string name="search_groups">Search groups</string>
+    <string name="clear_search">Clear search</string>
 
     <!-- Export / Import -->
     <string name="import_contacts">Import contacts</string>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Group
@@ -56,6 +59,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
@@ -68,6 +72,7 @@ import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -75,6 +80,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
@@ -94,7 +101,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -457,8 +468,6 @@ private fun MainTopHeader(
     selectedCount: Int,
     callbacks: MainCallbacks,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -515,116 +524,184 @@ private fun MainTopHeader(
                         }
                     }
                 }
-            } else {
-                val placeholder = when (state.selectedTab) {
-                    MainDestination.Contacts -> stringResource(R.string.search_contacts)
-                    MainDestination.Favorites -> stringResource(R.string.search_favorites)
-                    MainDestination.Groups -> stringResource(R.string.search_groups)
-                }
+            } else if (state.selectedTab == MainDestination.Groups) {
                 ExpressiveDockedSearchBar(
                     query = state.searchQuery,
                     onQueryChange = callbacks.onSearchQueryChanged,
-                    placeholder = placeholder,
-                    trailingActions = {
-                        if (state.selectedTab != MainDestination.Groups) {
-                            IconButton(onClick = callbacks.onSortClick) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = stringResource(org.fossify.commons.R.string.sort_by),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = callbacks.onFilterClick) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FilterList,
-                                    contentDescription = stringResource(org.fossify.commons.R.string.filter),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = stringResource(org.fossify.commons.R.string.more_info),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                                shape = RoundedCornerShape(18.dp),
-                            ) {
-                                if (!state.showDialpadButton) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.dialpad)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Dialpad, null) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            callbacks.onDialpadClick()
-                                        },
-                                    )
-                                }
-                                if (state.selectedTab == MainDestination.Favorites) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(org.fossify.commons.R.string.change_view_type)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                if (state.favoritesViewType == VIEW_TYPE_GRID) {
-                                                    Icons.Rounded.ViewAgenda
-                                                } else {
-                                                    Icons.Rounded.GridView
-                                                },
-                                                null,
-                                            )
-                                        },
-                                        onClick = {
-                                            menuExpanded = false
-                                            callbacks.onViewTypeClick()
-                                        },
-                                    )
-                                    if (state.favoritesViewType == VIEW_TYPE_GRID) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(org.fossify.commons.R.string.column_count)) },
-                                            leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                callbacks.onColumnCountClick()
-                                            },
-                                        )
-                                    }
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(org.fossify.commons.R.string.settings)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Settings, null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        callbacks.onSettingsClick()
-                                    },
-                                )
-                                if (state.isGooglePlayBuild) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(org.fossify.commons.R.string.more_fossify_apps)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Add, null) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            callbacks.onMoreAppsClick()
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(org.fossify.commons.R.string.about)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Info, null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        callbacks.onAboutClick()
-                                    },
-                                )
-                            }
-                        }
+                    placeholder = stringResource(R.string.search_groups),
+                    trailingActions = { MainOverflowMenu(state, callbacks) },
+                )
+            } else {
+                ContactListHeader(state, callbacks)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactListHeader(
+    state: MainUiState,
+    callbacks: MainCallbacks,
+) {
+    val placeholder = stringResource(
+        if (state.selectedTab == MainDestination.Contacts) R.string.search_contacts else R.string.search_favorites,
+    )
+    val colors = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = callbacks.onSearchQueryChanged,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = placeholder },
+            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { callbacks.onSearchQueryChanged("") }) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.clear_search))
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            shape = MaterialTheme.shapes.large,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedBorderColor = colors.outlineVariant,
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val buttonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                FilledTonalButton(
+                    onClick = callbacks.onSortClick,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                    contentPadding = buttonPadding,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(org.fossify.commons.R.string.sort_by))
+                }
+                FilledTonalButton(
+                    onClick = callbacks.onFilterClick,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                    contentPadding = buttonPadding,
+                ) {
+                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(org.fossify.commons.R.string.filter))
+                }
+            }
+            MainOverflowMenu(state, callbacks)
+        }
+    }
+}
+
+@Composable
+private fun MainOverflowMenu(
+    state: MainUiState,
+    callbacks: MainCallbacks,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuExpanded = true }) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = stringResource(org.fossify.commons.R.string.more_options),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            if (!state.showDialpadButton) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.dialpad)) },
+                    leadingIcon = { Icon(Icons.Rounded.Dialpad, null) },
+                    onClick = {
+                        menuExpanded = false
+                        callbacks.onDialpadClick()
                     },
                 )
             }
+            if (state.selectedTab == MainDestination.Favorites) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(org.fossify.commons.R.string.change_view_type)) },
+                    leadingIcon = {
+                        Icon(
+                            if (state.favoritesViewType == VIEW_TYPE_GRID) {
+                                Icons.Rounded.ViewAgenda
+                            } else {
+                                Icons.Rounded.GridView
+                            },
+                            null,
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        callbacks.onViewTypeClick()
+                    },
+                )
+                if (state.favoritesViewType == VIEW_TYPE_GRID) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(org.fossify.commons.R.string.column_count)) },
+                        leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
+                        onClick = {
+                            menuExpanded = false
+                            callbacks.onColumnCountClick()
+                        },
+                    )
+                }
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(org.fossify.commons.R.string.settings)) },
+                leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                onClick = {
+                    menuExpanded = false
+                    callbacks.onSettingsClick()
+                },
+            )
+            if (state.isGooglePlayBuild) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(org.fossify.commons.R.string.more_fossify_apps)) },
+                    leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                    onClick = {
+                        menuExpanded = false
+                        callbacks.onMoreAppsClick()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(org.fossify.commons.R.string.about)) },
+                leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                onClick = {
+                    menuExpanded = false
+                    callbacks.onAboutClick()
+                },
+            )
         }
     }
 }

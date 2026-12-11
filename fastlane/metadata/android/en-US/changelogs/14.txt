@@ -1,0 +1,2 @@
+Gives Contacts Expressive its own Android identity (`io.github.ch7amada.contactsexpressive`), launcher icon, About screen, and Material 3 Expressive look and feel aligned with Clock Expressive.
+Adds Theme and curated Color palette settings with live harmonized surfaces, connected settings and dialog rows, checked switches, sculpted empty states, and refreshed navigation and action controls.

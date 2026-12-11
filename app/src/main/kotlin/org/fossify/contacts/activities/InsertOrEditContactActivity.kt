@@ -8,22 +8,80 @@ import android.os.Bundle
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
-import androidx.viewpager.widget.ViewPager
-import org.fossify.commons.databinding.BottomTablayoutItemBinding
-import org.fossify.commons.extensions.*
-import org.fossify.commons.helpers.*
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.fossify.commons.extensions.checkAppSideloading
+import org.fossify.commons.extensions.getContactPublicUri
+import org.fossify.commons.extensions.getVisibleContactSources
+import org.fossify.commons.extensions.hideKeyboard
+import org.fossify.commons.extensions.showErrorToast
+import org.fossify.commons.extensions.toast
+import org.fossify.commons.helpers.ContactsHelper
+import org.fossify.commons.helpers.IS_PRIVATE
+import org.fossify.commons.helpers.KEY_PHONE
+import org.fossify.commons.helpers.PERMISSION_GET_ACCOUNTS
+import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
+import org.fossify.commons.helpers.PERMISSION_WRITE_CONTACTS
+import org.fossify.commons.helpers.TAB_FAVORITES
 import org.fossify.commons.models.contacts.Contact
 import org.fossify.contacts.R
-import org.fossify.contacts.adapters.ViewPagerAdapter
-import org.fossify.contacts.databinding.ActivityInsertEditContactBinding
-import org.fossify.contacts.dialogs.ChangeSortingDialog
-import org.fossify.contacts.dialogs.FilterContactSourcesDialog
 import org.fossify.contacts.extensions.config
-import org.fossify.contacts.fragments.MyViewPagerFragment
 import org.fossify.contacts.helpers.ADD_NEW_CONTACT_NUMBER
 import org.fossify.contacts.helpers.KEY_EMAIL
 import org.fossify.contacts.helpers.KEY_NAME
 import org.fossify.contacts.interfaces.RefreshContactsListener
+import org.fossify.contacts.ui.components.ExpressiveDockedSearchBar
+import org.fossify.contacts.ui.components.ExpressiveEmptyState
+import org.fossify.contacts.ui.components.ExpressiveLoadingState
+import org.fossify.contacts.ui.components.ExpressiveSectionHeader
+import org.fossify.contacts.ui.dialogs.ExpressiveFilterSourcesDialog
+import org.fossify.contacts.ui.dialogs.ExpressiveSortDialog
+import org.fossify.contacts.ui.screens.ContactSegmentedRow
+import org.fossify.contacts.ui.screens.filterContactsByQuery
+import org.fossify.contacts.ui.theme.ContactsExpressiveTheme
 
 class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
     companion object {
@@ -34,24 +92,18 @@ class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
     private var isSelectContactIntent = false
     private var specialMimeType: String? = null
 
-    override var isSearchBarEnabled = true
-
-    private val binding by viewBinding(ActivityInsertEditContactBinding::inflate)
-
-    private val contactsFavoritesList = arrayListOf(
-        TAB_CONTACTS,
-        TAB_FAVORITES
-    )
+    private var isLoading by mutableStateOf(true)
+    private var contacts by mutableStateOf<List<Contact>>(emptyList())
+    private var searchQuery by mutableStateOf("")
+    private var selectedTab by mutableIntStateOf(0)
+    private var showSortDialog by mutableStateOf(false)
+    private var isFilterDialogOpen by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupOptionsMenu()
-        isSelectContactIntent = intent.action == Intent.ACTION_PICK
-        setupEdgeToEdge(
-            padBottomImeAndSystem = listOf(binding.insertEditTabsHolder),
-        )
+        enableEdgeToEdge()
 
+        isSelectContactIntent = intent.action == Intent.ACTION_PICK
         if (isSelectContactIntent) {
             specialMimeType = when (intent.data) {
                 Email.CONTENT_URI -> Email.CONTENT_ITEM_TYPE
@@ -60,64 +112,194 @@ class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
             }
         }
 
-        binding.newContactHolder.beGoneIf(isSelectContactIntent)
-        binding.selectContactLabel.beGoneIf(isSelectContactIntent)
+        if (checkAppSideloading()) return
 
-        if (checkAppSideloading()) {
-            return
+        setContent {
+            ContactsExpressiveTheme {
+                InsertOrEditScreen()
+                if (showSortDialog) {
+                    ExpressiveSortDialog(
+                        showCustomSorting = false,
+                        onConfirmed = { refreshContacts(0) },
+                        onDismiss = { showSortDialog = false },
+                    )
+                }
+                if (isFilterDialogOpen) {
+                    ExpressiveFilterSourcesDialog(
+                        onConfirmed = { refreshContacts(0) },
+                        onDismiss = { isFilterDialogOpen = false },
+                    )
+                }
+            }
         }
 
-        setupTabs()
-
-        // we do not really care about the permission request result. Even if it was denied, load private contacts
-        handlePermission(PERMISSION_READ_CONTACTS) {
-            if (it) {
+        handlePermission(PERMISSION_READ_CONTACTS) { granted ->
+            if (granted) {
                 handlePermission(PERMISSION_WRITE_CONTACTS) {
                     handlePermission(PERMISSION_GET_ACCOUNTS) {
-                        initFragments()
+                        refreshContacts(0)
                     }
                 }
             } else {
-                initFragments()
+                refreshContacts(0)
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        updateMenuColors()
-        setupTabColors()
-    }
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun InsertOrEditScreen() {
+        val showFavoritesTab = config.showTabs and TAB_FAVORITES != 0
+        val tabContacts = remember(contacts, selectedTab) {
+            if (selectedTab == 1) contacts.filter { it.starred == 1 } else contacts
+        }
+        val filtered = remember(tabContacts, searchQuery) {
+            filterContactsByQuery(tabContacts, searchQuery)
+        }
+        val emptyText = when (specialMimeType) {
+            Email.CONTENT_ITEM_TYPE -> stringResource(R.string.no_contacts_with_emails)
+            Phone.CONTENT_ITEM_TYPE -> stringResource(R.string.no_contacts_with_phone_numbers)
+            else -> stringResource(org.fossify.commons.R.string.no_contacts_found)
+        }
 
-    private fun setupOptionsMenu() {
-        binding.insertEditMenu.requireToolbar().inflateMenu(R.menu.menu_insert_or_edit)
-        binding.insertEditMenu.toggleHideOnScroll(false)
-        binding.insertEditMenu.setupMenu()
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    ExpressiveDockedSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.select_contact),
+                        leadingContent = {
+                            IconButton(onClick = { finish() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(org.fossify.commons.R.string.back),
+                                )
+                            }
+                        },
+                        trailingActions = {
+                            IconButton(onClick = { showSortDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = stringResource(org.fossify.commons.R.string.sort_by),
+                                )
+                            }
+                            IconButton(onClick = { isFilterDialogOpen = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterList,
+                                    contentDescription = stringResource(org.fossify.commons.R.string.filter),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+            bottomBar = {
+                if (showFavoritesTab) {
+                    ShortNavigationBar {
+                        ShortNavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == 0) Icons.Rounded.Person else Icons.Outlined.Person,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(stringResource(org.fossify.commons.R.string.contacts_tab)) },
+                        )
+                        ShortNavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selectedTab == 1) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(stringResource(org.fossify.commons.R.string.favorites_tab)) },
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (!isSelectContactIntent) {
+                    Surface(
+                        onClick = { createNewContact() },
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonAdd,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Text(
+                                text = stringResource(R.string.new_contact),
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                    ExpressiveSectionHeader(title = stringResource(R.string.select_contact))
+                }
 
-        binding.insertEditMenu.onSearchClosedListener = {
-            getAllFragments().forEach {
-                it?.onSearchClosed()
+                if (isLoading) {
+                    ExpressiveLoadingState(modifier = Modifier.fillMaxSize())
+                } else if (filtered.isEmpty()) {
+                    ExpressiveEmptyState(
+                        icon = Icons.Rounded.Person,
+                        title = emptyText,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(filtered, key = { _, c -> "pick_${c.id}" }) { index, contact ->
+                            ContactSegmentedRow(
+                                contact = contact,
+                                index = index,
+                                count = filtered.size,
+                                selected = false,
+                                isSelectionMode = false,
+                                query = searchQuery,
+                                showAvatar = config.showContactThumbnails,
+                                showPhoneNumber = config.showPhoneNumbers,
+                                formatPhoneNumbers = config.formatPhoneNumbers,
+                                onClick = { contactClicked(contact) },
+                                onLongClick = null,
+                                onAvatarClick = { contactClicked(contact) },
+                            )
+                        }
+                    }
+                }
             }
         }
-
-        binding.insertEditMenu.onSearchTextChangedListener = { text ->
-            getCurrentFragment()?.onSearchQueryChanged(text)
-        }
-
-        binding.insertEditMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.sort -> showSortingDialog()
-                R.id.filter -> showFilterDialog()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
     }
 
-    private fun updateMenuColors() {
-        binding.insertEditMenu.updateColors()
-    }
-
+    @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
         super.onActivityResult(requestCode, resultCode, resultData)
         if (resultCode == Activity.RESULT_OK) {
@@ -126,161 +308,32 @@ class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
         }
     }
 
-    override fun onBackPressedCompat(): Boolean {
-        return if (binding.insertEditMenu.isSearchOpen) {
-            binding.insertEditMenu.closeSearch()
-            true
-        } else {
-            false
-        }
+    fun showFilterDialog() {
+        isFilterDialogOpen = true
     }
-
-    private fun initFragments() {
-        binding.viewPager.addOnPageChangeListener(object : ViewPager.OnPageChangeListener {
-            override fun onPageScrollStateChanged(state: Int) {}
-
-            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {}
-
-            override fun onPageSelected(position: Int) {
-                binding.insertEditTabsHolder.getTabAt(position)?.select()
-                getAllFragments().forEach {
-                    it?.finishActMode()
-                }
-            }
-        })
-
-        binding.viewPager.onGlobalLayout {
-            refreshContacts(getTabsMask())
-        }
-
-        binding.selectContactLabel.setTextColor(getProperPrimaryColor())
-        binding.newContactTmb.setImageDrawable(
-            resources.getColoredDrawableWithColor(
-                org.fossify.commons.R.drawable.ic_add_person_vector,
-                getProperTextColor()
-            )
-        )
-        binding.newContactName.setTextColor(getProperTextColor())
-        binding.newContactHolder.setOnClickListener {
-            createNewContact()
-        }
-    }
-
-    private fun setupTabs() {
-        binding.insertEditTabsHolder.removeAllTabs()
-        contactsFavoritesList.forEachIndexed { index, value ->
-            if (config.showTabs and value != 0) {
-                binding.insertEditTabsHolder.newTab().setCustomView(org.fossify.commons.R.layout.bottom_tablayout_item).apply tab@{
-                    customView?.let {
-                        BottomTablayoutItemBinding.bind(it)
-                    }?.apply {
-                        tabItemIcon.setImageDrawable(getTabIcon(index))
-                        tabItemLabel.text = getTabLabel(index)
-                        binding.insertEditTabsHolder.addTab(this@tab)
-                    }
-                }
-            }
-        }
-
-        binding.insertEditTabsHolder.onTabSelectionChanged(
-            tabUnselectedAction = {
-                updateBottomTabItemColors(it.customView, false, getDeselectedTabDrawableIds()[it.position])
-            },
-            tabSelectedAction = {
-                binding.insertEditMenu.closeSearch()
-                binding.viewPager.currentItem = it.position
-                updateBottomTabItemColors(it.customView, true, getSelectedTabDrawableIds()[it.position])
-            }
-        )
-
-        binding.insertEditTabsHolder.beGoneIf(binding.insertEditTabsHolder.tabCount == 1)
-    }
-
-    private fun getCurrentFragment(): MyViewPagerFragment<*>? {
-        return if (binding.viewPager.currentItem == 0) {
-            findViewById(R.id.contacts_fragment)
-        } else {
-            findViewById(R.id.favorites_fragment)
-        }
-    }
-
-    private fun getAllFragments(): ArrayList<MyViewPagerFragment<*>?> {
-        return arrayListOf<MyViewPagerFragment<*>?>(
-            findViewById(R.id.contacts_fragment),
-            findViewById(R.id.favorites_fragment)
-        )
-    }
-
-    private fun setupTabColors() {
-        val activeView = binding.insertEditTabsHolder.getTabAt(binding.viewPager.currentItem)?.customView
-        updateBottomTabItemColors(activeView, true, getSelectedTabDrawableIds()[binding.viewPager.currentItem])
-
-        getInactiveTabIndexes(binding.viewPager.currentItem).forEach { index ->
-            val inactiveView = binding.insertEditTabsHolder.getTabAt(index)?.customView
-            updateBottomTabItemColors(inactiveView, false, getDeselectedTabDrawableIds()[index])
-        }
-
-        val bottomBarColor = getBottomNavigationBackgroundColor()
-        binding.insertEditTabsHolder.setBackgroundColor(bottomBarColor)
-    }
-
-    private fun getInactiveTabIndexes(activeIndex: Int) = (0 until binding.insertEditTabsHolder.tabCount).filter { it != activeIndex }
-
-    private fun getSelectedTabDrawableIds() = arrayOf(
-        org.fossify.commons.R.drawable.ic_person_vector,
-        org.fossify.commons.R.drawable.ic_star_vector
-    )
-
-    private fun getDeselectedTabDrawableIds() = arrayOf(
-        org.fossify.commons.R.drawable.ic_person_outline_vector,
-        org.fossify.commons.R.drawable.ic_star_outline_vector
-    )
 
     override fun refreshContacts(refreshTabsMask: Int) {
-        if (isDestroyed || isFinishing) {
-            return
-        }
-
-        if (binding.viewPager.adapter == null) {
-            binding.viewPager.adapter = ViewPagerAdapter(this, contactsFavoritesList, getTabsMask())
-        }
-
-        ContactsHelper(this).getContacts {
-            if (isDestroyed || isFinishing) {
-                return@getContacts
-            }
-
-            val contacts = it.filter {
+        if (isDestroyed || isFinishing) return
+        ContactsHelper(this).getContacts { all ->
+            if (isDestroyed || isFinishing) return@getContacts
+            val visibleSources = getVisibleContactSources()
+            val filtered = all.filter { contact ->
+                val sourceOk = visibleSources.contains(contact.source)
+                if (!sourceOk) return@filter false
                 if (specialMimeType != null) {
-                    val hasRequiredValues = when (specialMimeType) {
-                        Email.CONTENT_ITEM_TYPE -> it.emails.isNotEmpty()
-                        Phone.CONTENT_ITEM_TYPE -> it.phoneNumbers.isNotEmpty()
+                    val hasValues = when (specialMimeType) {
+                        Email.CONTENT_ITEM_TYPE -> contact.emails.isNotEmpty()
+                        Phone.CONTENT_ITEM_TYPE -> contact.phoneNumbers.isNotEmpty()
                         else -> true
                     }
-                    !it.isPrivate() && hasRequiredValues
+                    !contact.isPrivate() && hasValues
                 } else {
                     true
                 }
-            } as ArrayList<Contact>
-
-            val placeholderText = when (specialMimeType) {
-                Email.CONTENT_ITEM_TYPE -> getString(R.string.no_contacts_with_emails)
-                Phone.CONTENT_ITEM_TYPE -> getString(R.string.no_contacts_with_phone_numbers)
-                else -> null
             }
-
-            if (refreshTabsMask and TAB_CONTACTS != 0) {
-                findViewById<MyViewPagerFragment<*>>(R.id.contacts_fragment)?.apply {
-                    skipHashComparing = true
-                    refreshContacts(contacts, placeholderText)
-                }
-            }
-
-            if (refreshTabsMask and TAB_FAVORITES != 0) {
-                findViewById<MyViewPagerFragment<*>>(R.id.favorites_fragment)?.apply {
-                    skipHashComparing = true
-                    refreshContacts(contacts, placeholderText)
-                }
+            runOnUiThread {
+                contacts = filtered
+                isLoading = false
             }
         }
     }
@@ -300,81 +353,39 @@ class InsertOrEditContactActivity : SimpleActivity(), RefreshContactsListener {
             Intent(applicationContext, EditContactActivity::class.java).apply {
                 data = getContactPublicUri(contact)
                 action = ADD_NEW_CONTACT_NUMBER
-
-                if (phoneNumber.isNotEmpty()) {
-                    putExtra(KEY_PHONE, phoneNumber)
-                }
-
-                if (email.isNotEmpty()) {
-                    putExtra(KEY_EMAIL, email)
-                }
-
+                if (phoneNumber.isNotEmpty()) putExtra(KEY_PHONE, phoneNumber)
+                if (email.isNotEmpty()) putExtra(KEY_EMAIL, email)
                 putExtra(IS_PRIVATE, contact.isPrivate())
                 startActivityForResult(this, START_EDIT_ACTIVITY)
             }
         }
     }
 
-    private fun getResultUri(contact: Contact): Uri {
-        return when {
-            specialMimeType != null -> {
-                val contactId = ContactsHelper(this).getContactMimeTypeId(contact.id.toString(), specialMimeType!!)
-                Uri.withAppendedPath(ContactsContract.Data.CONTENT_URI, contactId)
-            }
-
-            else -> getContactPublicUri(contact)
+    private fun getResultUri(contact: Contact): Uri = when {
+        specialMimeType != null -> {
+            val contactId = ContactsHelper(this).getContactMimeTypeId(contact.id.toString(), specialMimeType!!)
+            Uri.withAppendedPath(ContactsContract.Data.CONTENT_URI, contactId)
         }
+        else -> getContactPublicUri(contact)
     }
 
     private fun createNewContact() {
         val name = intent.getStringExtra(KEY_NAME) ?: ""
         val phoneNumber = getPhoneNumberFromIntent(intent) ?: ""
         val email = getEmailFromIntent(intent) ?: ""
-
         Intent().apply {
             action = Intent.ACTION_INSERT
             data = ContactsContract.Contacts.CONTENT_URI
-
-            if (phoneNumber.isNotEmpty()) {
-                putExtra(KEY_PHONE, phoneNumber)
-            }
-
-            if (name.isNotEmpty()) {
-                putExtra(KEY_NAME, name)
-            }
-
-            if (email.isNotEmpty()) {
-                putExtra(KEY_EMAIL, email)
-            }
-
+            if (phoneNumber.isNotEmpty()) putExtra(KEY_PHONE, phoneNumber)
+            if (name.isNotEmpty()) putExtra(KEY_NAME, name)
+            if (email.isNotEmpty()) putExtra(KEY_EMAIL, email)
             try {
                 startActivityForResult(this, START_INSERT_ACTIVITY)
-            } catch (e: ActivityNotFoundException) {
+            } catch (_: ActivityNotFoundException) {
                 toast(org.fossify.commons.R.string.no_app_found)
             } catch (e: Exception) {
                 showErrorToast(e)
             }
         }
-    }
-
-    private fun showSortingDialog() {
-        ChangeSortingDialog(this) {
-            refreshContacts(getTabsMask())
-        }
-    }
-
-    fun showFilterDialog() {
-        FilterContactSourcesDialog(this) {
-            findViewById<MyViewPagerFragment<*>>(R.id.contacts_fragment)?.forceListRedraw = true
-            refreshContacts(getTabsMask())
-        }
-    }
-
-    private fun getTabsMask(): Int {
-        var mask = TAB_CONTACTS
-        if (config.showTabs and TAB_FAVORITES != 0) {
-            mask += TAB_FAVORITES
-        }
-        return mask
     }
 }

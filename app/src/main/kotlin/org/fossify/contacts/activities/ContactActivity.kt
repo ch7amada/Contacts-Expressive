@@ -57,8 +57,6 @@ abstract class ContactActivity : SimpleActivity() {
 
     override fun onResume() {
         super.onResume()
-        window.insetsController().isAppearanceLightStatusBars = false
-        window.setNavigationBarAppearance(getProperBackgroundColor())
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {

@@ -98,8 +98,7 @@
             android:configChanges="orientation"
             android:exported="true"
             android:label="@string/details"
-            android:parentActivityName=".activities.MainActivity"
-            android:theme="@style/TranslucentTheme">
+            android:parentActivityName=".activities.MainActivity">
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -135,7 +134,6 @@
             android:configChanges="orientation"
             android:exported="true"
             android:parentActivityName=".activities.MainActivity"
-            android:theme="@style/TranslucentTheme"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>

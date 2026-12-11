@@ -8,857 +8,548 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
-import android.view.View
-import android.view.WindowManager
-import android.widget.RelativeLayout
-import androidx.core.view.isVisible
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.resource.bitmap.FitCenter
-import com.bumptech.glide.load.resource.bitmap.RoundedCorners
-import com.bumptech.glide.request.RequestOptions
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.dialogs.CallConfirmationDialog
-import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.dialogs.SelectAlarmSoundDialog
-import org.fossify.commons.extensions.*
-import org.fossify.commons.helpers.*
+import org.fossify.commons.extensions.checkAppSideloading
+import org.fossify.commons.extensions.copyToClipboard
+import org.fossify.commons.extensions.formatPhoneNumber
+import org.fossify.commons.extensions.getContactPublicUri
+import org.fossify.commons.extensions.getContactUriRawId
+import org.fossify.commons.extensions.getDateTimeFromDateString
+import org.fossify.commons.extensions.getDefaultAlarmSound
+import org.fossify.commons.extensions.getFilenameFromPath
+import org.fossify.commons.extensions.getLookupKeyFromUri
+import org.fossify.commons.extensions.getLookupUriRawId
+import org.fossify.commons.extensions.getPhoneNumberTypeText
+import org.fossify.commons.extensions.getPublicContactSourceSync
+import org.fossify.commons.extensions.getSocialActions
+import org.fossify.commons.extensions.launchSendSMSIntent
+import org.fossify.commons.extensions.launchViewContactIntent
+import org.fossify.commons.extensions.openWebsiteIntent
+import org.fossify.commons.extensions.sendAddressIntent
+import org.fossify.commons.extensions.sendEmailIntent
+import org.fossify.commons.extensions.showErrorToast
+import org.fossify.commons.extensions.toast
+import org.fossify.commons.extensions.tryInitiateCall
+import org.fossify.commons.helpers.CONTACT_ID
+import org.fossify.commons.helpers.ContactsHelper
+import org.fossify.commons.helpers.IS_PRIVATE
+import org.fossify.commons.helpers.LocalContactsHelper
+import org.fossify.commons.helpers.PERMISSION_CALL_PHONE
+import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
+import org.fossify.commons.helpers.SHOW_ADDRESSES_FIELD
+import org.fossify.commons.helpers.SHOW_CONTACT_SOURCE_FIELD
+import org.fossify.commons.helpers.SHOW_EMAILS_FIELD
+import org.fossify.commons.helpers.SHOW_EVENTS_FIELD
+import org.fossify.commons.helpers.SHOW_FIRST_NAME_FIELD
+import org.fossify.commons.helpers.SHOW_GROUPS_FIELD
+import org.fossify.commons.helpers.SHOW_IMS_FIELD
+import org.fossify.commons.helpers.SHOW_MIDDLE_NAME_FIELD
+import org.fossify.commons.helpers.SHOW_NOTES_FIELD
+import org.fossify.commons.helpers.SHOW_ORGANIZATION_FIELD
+import org.fossify.commons.helpers.SHOW_PHONE_NUMBERS_FIELD
+import org.fossify.commons.helpers.SHOW_PREFIX_FIELD
+import org.fossify.commons.helpers.SHOW_RINGTONE_FIELD
+import org.fossify.commons.helpers.SHOW_SUFFIX_FIELD
+import org.fossify.commons.helpers.SHOW_SURNAME_FIELD
+import org.fossify.commons.helpers.SHOW_WEBSITES_FIELD
+import org.fossify.commons.helpers.SILENT
+import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.PhoneNumber
-import org.fossify.commons.models.contacts.*
+import org.fossify.commons.models.contacts.Address
+import org.fossify.commons.models.contacts.Contact
+import org.fossify.commons.models.contacts.ContactSource
+import org.fossify.commons.models.contacts.Event
+import org.fossify.commons.models.contacts.Group
+import org.fossify.commons.models.contacts.IM
+import org.fossify.commons.models.contacts.SocialAction
 import org.fossify.contacts.R
-import org.fossify.contacts.databinding.*
-import org.fossify.contacts.dialogs.ChooseSocialDialog
-import org.fossify.contacts.dialogs.ManageVisibleFieldsDialog
-import org.fossify.contacts.extensions.*
-import org.fossify.contacts.helpers.*
+import org.fossify.contacts.extensions.config
+import org.fossify.contacts.extensions.editContact
+import org.fossify.contacts.extensions.getDuplicateContacts
+import org.fossify.contacts.extensions.startCallIntent
+import org.fossify.contacts.helpers.SIGNAL
+import org.fossify.contacts.helpers.TELEGRAM
+import org.fossify.contacts.helpers.THREEMA
+import org.fossify.contacts.helpers.VIBER
+import org.fossify.contacts.helpers.WHATSAPP
+import org.fossify.contacts.ui.dialogs.ExpressiveChooseSocialDialog
+import org.fossify.contacts.ui.dialogs.ExpressiveConfirmationDialog
+import org.fossify.contacts.ui.dialogs.ExpressiveVisibleFieldsDialog
+import org.fossify.contacts.ui.screens.ViewContactCallbacks
+import org.fossify.contacts.ui.screens.ViewContactScreen
+import org.fossify.contacts.ui.screens.ViewContactUiState
+import org.fossify.contacts.ui.screens.ViewPhoneRow
+import org.fossify.contacts.ui.screens.ViewSourceRow
+import org.fossify.contacts.ui.screens.ViewTypedRow
+import org.fossify.contacts.ui.theme.ContactsExpressiveTheme
 import java.util.Locale
 
 class ViewContactActivity : ContactActivity() {
+    companion object {
+        private const val COMPARABLE_PHONE_NUMBER_LENGTH = 9
+        private val SOCIAL_SOURCES = setOf(WHATSAPP, SIGNAL, VIBER, TELEGRAM, THREEMA)
+    }
+
     private var isViewIntent = false
     private var wasEditLaunched = false
     private var duplicateContacts = ArrayList<Contact>()
     private var contactSources = ArrayList<ContactSource>()
-    private var showFields = 0
-    private var fullContact: Contact? = null    // contact with all fields filled from duplicates
+    private var fullContact: Contact? = null
     private var duplicateInitialized = false
     private val mergeDuplicate: Boolean get() = config.mergeDuplicateContacts
-    private val binding by viewBinding(ActivityViewContactBinding::inflate)
 
-    companion object {
-        private const val COMPARABLE_PHONE_NUMBER_LENGTH = 9
-    }
+    private var uiState by mutableStateOf(ViewContactUiState())
+    private var showDeleteDialog by mutableStateOf(false)
+    private var showVisibleFieldsDialog by mutableStateOf(false)
+    private var socialActionsDialogItems by mutableStateOf<List<SocialAction>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
+        enableEdgeToEdge()
+        if (checkAppSideloading()) return
 
-        if (checkAppSideloading()) {
-            return
+        setContent {
+            ContactsExpressiveTheme {
+                ViewContactScreen(
+                    state = uiState,
+                    callbacks = buildCallbacks(),
+                )
+
+                if (showDeleteDialog) {
+                    val addition = if (uiState.sources.size > 1 && mergeDuplicate) {
+                        "\n\n${stringResource(R.string.delete_from_all_sources)}"
+                    } else {
+                        ""
+                    }
+                    val message = "${stringResource(org.fossify.commons.R.string.proceed_with_deletion)}$addition"
+                    ExpressiveConfirmationDialog(
+                        title = stringResource(org.fossify.commons.R.string.delete),
+                        message = message,
+                        confirmLabel = stringResource(org.fossify.commons.R.string.delete),
+                        icon = Icons.Rounded.Delete,
+                        isDestructive = true,
+                        onConfirm = {
+                            showDeleteDialog = false
+                            contact?.let { c ->
+                                ContactsHelper(this).deleteContact(c, mergeDuplicate) {
+                                    finish()
+                                }
+                            }
+                        },
+                        onDismiss = { showDeleteDialog = false },
+                    )
+                }
+
+                if (showVisibleFieldsDialog) {
+                    ExpressiveVisibleFieldsDialog(
+                        onConfirmed = {
+                            ensureBackgroundThread { initContact() }
+                        },
+                        onDismiss = { showVisibleFieldsDialog = false },
+                    )
+                }
+
+                socialActionsDialogItems?.let { actions ->
+                    ExpressiveChooseSocialDialog(
+                        actions = actions,
+                        onActionSelected = { action ->
+                            socialActionsDialogItems = null
+                            launchSocialAction(action)
+                        },
+                        onDismiss = { socialActionsDialogItems = null },
+                    )
+                }
+            }
         }
-
-        setupEdgeToEdge(padBottomSystem = listOf(binding.contactScrollview))
-
-        showFields = config.showContactFields
-        setupMenu()
     }
 
     override fun onResume() {
         super.onResume()
-        isViewIntent = intent.action == ContactsContract.QuickContact.ACTION_QUICK_CONTACT || intent.action == Intent.ACTION_VIEW
+        isViewIntent = intent.action == ContactsContract.QuickContact.ACTION_QUICK_CONTACT ||
+            intent.action == Intent.ACTION_VIEW
         if (isViewIntent) {
-            handlePermission(PERMISSION_READ_CONTACTS) {
-                if (it) {
-                    ensureBackgroundThread {
-                        initContact()
-                    }
+            handlePermission(PERMISSION_READ_CONTACTS) { granted ->
+                if (granted) {
+                    ensureBackgroundThread { initContact() }
                 } else {
                     toast(org.fossify.commons.R.string.no_contacts_permission)
                     finish()
                 }
             }
         } else {
-            ensureBackgroundThread {
-                initContact()
-            }
+            ensureBackgroundThread { initContact() }
         }
     }
 
-    override fun onBackPressedCompat(): Boolean {
-        return if (binding.contactPhotoBig.alpha == 1f) {
-            hideBigContactPhoto()
-            true
-        } else {
-            false
-        }
-    }
-
-    private fun setupMenu() {
-        binding.contactToolbar.menu.apply {
-            findItem(R.id.share).setOnMenuItemClickListener {
-                if (fullContact != null) {
-                    shareContact(fullContact!!)
-                }
-                true
+    private fun buildCallbacks() = ViewContactCallbacks(
+        onBack = { finish() },
+        onEdit = {
+            contact?.let { launchEditContact(it, false) }
+        },
+        onShare = {
+            fullContact?.let { shareContact(it) }
+        },
+        onOpenWith = {
+            contact?.let { launchViewContactIntent(getContactPublicUri(it)) }
+        },
+        onDelete = { showDeleteDialog = true },
+        onManageFields = { showVisibleFieldsDialog = true },
+        onToggleFavorite = { toggleFavorite() },
+        onCallPrimary = {
+            fullContact?.let { c ->
+                tryInitiateCall(c) { startCallIntent(it) }
             }
-
-            findItem(R.id.edit).setOnMenuItemClickListener {
-                if (contact != null) {
-                    launchEditContact(contact!!, false)
-                }
-                true
+        },
+        onSmsPrimary = {
+            if (fullContact != null) {
+                contact = fullContact
+                trySendSMS()
             }
-
-            findItem(R.id.open_with).setOnMenuItemClickListener {
-                openWith()
-                true
+        },
+        onEmailPrimary = {
+            if (contact != null) trySendEmail()
+        },
+        onPhoneClick = { number ->
+            if (config.showCallConfirmation) {
+                CallConfirmationDialog(this, number) { startCallIntent(number) }
+            } else {
+                startCallIntent(number)
             }
-
-            findItem(R.id.delete).setOnMenuItemClickListener {
-                deleteContactWithMergeLogic()
-                true
-            }
-
-            findItem(R.id.manage_visible_fields).setOnMenuItemClickListener {
-                ManageVisibleFieldsDialog(this@ViewContactActivity) {
-                    showFields = config.showContactFields
-                    ensureBackgroundThread {
-                        initContact()
-                    }
-                }
-                true
-            }
-        }
-
-        binding.contactToolbar.setNavigationOnClickListener {
-            finish()
-        }
-    }
+        },
+        onPhoneSmsClick = { number -> launchSendSMSIntent(number) },
+        onEmailClick = { email -> sendEmailIntent(email) },
+        onAddressClick = { address -> sendAddressIntent(address) },
+        onWebsiteClick = { url -> openWebsiteIntent(url) },
+        onRingtoneClick = { launchRingtonePicker() },
+        onSourceClick = { targetContact -> launchEditContact(targetContact, true) },
+        onSocialActionsClick = { cid -> loadSocialActions(cid) },
+        onCopyText = { value -> copyToClipboard(value) },
+    )
 
     private fun initContact() {
         var wasLookupKeyUsed = false
-        var contactId: Int
-        try {
-            contactId = intent.getIntExtra(CONTACT_ID, 0)
-        } catch (e: Exception) {
+        var contactId = try {
+            intent.getIntExtra(CONTACT_ID, 0)
+        } catch (_: Exception) {
             return
         }
 
         if (contactId == 0 && isViewIntent) {
             val data = intent.data
             if (data != null) {
-                val rawId = if (data.path!!.contains("lookup")) {
+                val rawId = if (data.path?.contains("lookup") == true) {
                     val lookupKey = getLookupKeyFromUri(data)
                     if (lookupKey != null) {
                         contact = ContactsHelper(this).getContactWithLookupKey(lookupKey)
                         fullContact = contact
                         wasLookupKeyUsed = true
                     }
-
                     getLookupUriRawId(data)
                 } else {
                     getContactUriRawId(data)
                 }
-
-                if (rawId != -1) {
-                    contactId = rawId
-                }
+                if (rawId != -1) contactId = rawId
             }
         }
 
         if (contactId != 0 && !wasLookupKeyUsed) {
             contact = ContactsHelper(this).getContactWithId(contactId, intent.getBooleanExtra(IS_PRIVATE, false))
             fullContact = contact
-
             if (contact == null) {
-                if (!wasEditLaunched) {
-                    toast(org.fossify.commons.R.string.unknown_error_occurred)
-                }
+                if (!wasEditLaunched) toast(org.fossify.commons.R.string.unknown_error_occurred)
                 finish()
-            } else {
-                runOnUiThread {
-                    gotContact()
-                }
-            }
-        } else {
-            if (contact == null) {
-                finish()
-            } else {
-                runOnUiThread {
-                    gotContact()
-                }
-            }
-        }
-    }
-
-    private fun gotContact() {
-        if (isDestroyed || isFinishing) {
-            return
-        }
-
-        binding.contactScrollview.beVisible()
-        setupViewContact()
-        binding.contactSendSms.beVisibleIf(contact!!.phoneNumbers.isNotEmpty())
-        binding.contactStartCall.beVisibleIf(contact!!.phoneNumbers.isNotEmpty())
-        binding.contactSendEmail.beVisibleIf(contact!!.emails.isNotEmpty())
-
-        if (contact!!.photoUri.isEmpty() && contact!!.photo == null) {
-            showPhotoPlaceholder(binding.contactPhoto)
-            binding.contactPhotoBottomShadow.beGone()
-        } else {
-            updateContactPhoto(contact!!.photoUri, binding.contactPhoto, binding.contactPhotoBottomShadow, contact!!.photo)
-            val options = RequestOptions()
-                .transform(FitCenter(), RoundedCorners(resources.getDimension(org.fossify.commons.R.dimen.normal_margin).toInt()))
-
-            Glide.with(this)
-                .load(contact!!.photo ?: currentContactPhotoPath)
-                .apply(options)
-                .into(binding.contactPhotoBig)
-
-            binding.contactPhoto.setOnClickListener {
-                binding.contactPhotoBig.alpha = 0f
-                binding.contactPhotoBig.beVisible()
-                binding.contactPhotoBig.animate().alpha(1f).start()
-            }
-
-            binding.contactPhotoBig.setOnClickListener {
-                hideBigContactPhoto()
-            }
-        }
-
-        val textColor = getProperTextColor()
-        arrayOf(
-            binding.contactNameImage, binding.contactNumbersImage, binding.contactEmailsImage, binding.contactAddressesImage, binding.contactImsImage,
-            binding.contactEventsImage, binding.contactSourceImage, binding.contactNotesImage, binding.contactRingtoneImage, binding.contactOrganizationImage,
-            binding.contactWebsitesImage, binding.contactGroupsImage
-        ).forEach {
-            it.applyColorFilter(textColor)
-        }
-
-        binding.contactSendSms.setOnClickListener { trySendSMS() }
-        binding.contactStartCall.setOnClickListener { tryInitiateCall(contact!!) { startCallIntent(it) } }
-        binding.contactSendEmail.setOnClickListener { trySendEmail() }
-
-        binding.contactSendSms.setOnLongClickListener { toast(org.fossify.commons.R.string.send_sms); true; }
-        binding.contactStartCall.setOnLongClickListener { toast(org.fossify.commons.R.string.call_contact); true; }
-        binding.contactSendEmail.setOnLongClickListener { toast(org.fossify.commons.R.string.send_email); true; }
-
-        updateTextColors(binding.contactScrollview)
-        binding.contactToolbar.menu.findItem(R.id.open_with).isVisible = contact?.isPrivate() == false
-    }
-
-    private fun setupViewContact() {
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        setupFavorite()
-        setupNames()
-
-        ContactsHelper(this).getContactSources {
-            contactSources = it
-            runOnUiThread {
-                setupContactDetails()
-            }
-        }
-
-        initializeDuplicateContacts {
-            duplicateInitialized = true
-            setupContactDetails()
-        }
-    }
-
-    private fun setupContactDetails() {
-        if (isFinishing || isDestroyed || contact == null) {
-            return
-        }
-
-        setupPhoneNumbers()
-        setupEmails()
-        setupAddresses()
-        setupIMs()
-        setupEvents()
-        setupWebsites()
-        setupGroups()
-        setupContactSources()
-        setupNotes()
-        setupRingtone()
-        setupOrganization()
-        updateTextColors(binding.contactScrollview)
-    }
-
-    private fun launchEditContact(contact: Contact, editExactContact: Boolean) {
-        wasEditLaunched = true
-        duplicateInitialized = false
-        if (editExactContact) {
-            editContact(contact)
-        } else {
-            editContact(contact, config.mergeDuplicateContacts)
-        }
-    }
-
-    private fun openWith() {
-        if (contact != null) {
-            val uri = getContactPublicUri(contact!!)
-            launchViewContactIntent(uri)
-        }
-    }
-
-    private fun setupFavorite() {
-        binding.contactToggleFavorite.apply {
-            beVisible()
-            tag = contact!!.starred
-            setImageDrawable(getStarDrawable(tag == 1))
-
-            setOnClickListener {
-                val newIsStarred = if (tag == 1) 0 else 1
-                ensureBackgroundThread {
-                    val contacts = arrayListOf(contact!!)
-                    if (newIsStarred == 1) {
-                        ContactsHelper(context).addFavorites(contacts)
-                    } else {
-                        ContactsHelper(context).removeFavorites(contacts)
-                    }
-                }
-                contact!!.starred = newIsStarred
-                tag = contact!!.starred
-                setImageDrawable(getStarDrawable(tag == 1))
-            }
-
-            setOnLongClickListener { toast(R.string.toggle_favorite); true; }
-        }
-    }
-
-    private fun setupNames() {
-        var displayName = contact!!.getNameToDisplay()
-        if (contact!!.nickname.isNotEmpty()) {
-            displayName += " (${contact!!.nickname})"
-        }
-
-        val showNameFields = showFields and SHOW_PREFIX_FIELD != 0 || showFields and SHOW_FIRST_NAME_FIELD != 0 || showFields and SHOW_MIDDLE_NAME_FIELD != 0 ||
-            showFields and SHOW_SURNAME_FIELD != 0 || showFields and SHOW_SUFFIX_FIELD != 0
-
-        binding.contactName.text = displayName
-        binding.contactName.copyOnLongClick(displayName)
-        binding.contactName.beVisibleIf(displayName.isNotEmpty() && !contact!!.isABusinessContact() && showNameFields)
-        binding.contactNameImage.beInvisibleIf(binding.contactName.isGone())
-    }
-
-    private fun setupPhoneNumbers() {
-        var phoneNumbers = contact!!.phoneNumbers.toMutableSet() as LinkedHashSet<PhoneNumber>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                phoneNumbers.addAll(it.phoneNumbers)
-            }
-        }
-
-        if (duplicateInitialized) {
-            val contactDefaultsNumbers = contact!!.phoneNumbers.filter { it.isPrimary }
-            val duplicateContactsDefaultNumbers = duplicateContacts.flatMap { it.phoneNumbers }.filter { it.isPrimary }
-            val defaultNumbers = (contactDefaultsNumbers + duplicateContactsDefaultNumbers).toSet()
-
-            if (defaultNumbers.size > 1 && defaultNumbers.distinctBy { it.normalizedNumber }.size > 1) {
-                phoneNumbers.forEach { it.isPrimary = false }
-            } else if (defaultNumbers.size == 1) {
-                if (mergeDuplicate) {
-                    val defaultNumber = defaultNumbers.first()
-                    val candidate = phoneNumbers.find { it.normalizedNumber == defaultNumber.normalizedNumber && !it.isPrimary }
-                    candidate?.isPrimary = true
-                } else {
-                    duplicateContactsDefaultNumbers.forEach { defaultNumber ->
-                        val candidate = phoneNumbers.find { it.normalizedNumber == defaultNumber.normalizedNumber && !it.isPrimary }
-                        candidate?.isPrimary = true
-                    }
-                }
-            }
-        }
-
-        phoneNumbers = phoneNumbers.distinctBy {
-            if (it.normalizedNumber.length >= COMPARABLE_PHONE_NUMBER_LENGTH) {
-                it.normalizedNumber.substring(it.normalizedNumber.length - COMPARABLE_PHONE_NUMBER_LENGTH)
-            } else {
-                it.normalizedNumber
-            }
-        }.toMutableSet() as LinkedHashSet<PhoneNumber>
-
-        phoneNumbers = phoneNumbers.sortedBy { it.type }.toMutableSet() as LinkedHashSet<PhoneNumber>
-        fullContact!!.phoneNumbers = phoneNumbers.toMutableList() as ArrayList<PhoneNumber>
-        binding.contactNumbersHolder.removeAllViews()
-
-        if (phoneNumbers.isNotEmpty() && showFields and SHOW_PHONE_NUMBERS_FIELD != 0) {
-            phoneNumbers.forEach { phoneNumber ->
-                ItemViewPhoneNumberBinding.inflate(layoutInflater, binding.contactNumbersHolder, false).apply {
-                    binding.contactNumbersHolder.addView(root)
-                    if (config.formatPhoneNumbers) {
-                        contactNumber.text = phoneNumber.value.formatPhoneNumber()
-                    } else {
-                        contactNumber.text = phoneNumber.value
-                    }
-                    contactNumberType.text = getPhoneNumberTypeText(phoneNumber.type, phoneNumber.label)
-                    root.copyOnLongClick(phoneNumber.value)
-
-                    root.setOnClickListener {
-                        if (config.showCallConfirmation) {
-                            CallConfirmationDialog(this@ViewContactActivity, phoneNumber.value) {
-                                startCallIntent(phoneNumber.value)
-                            }
-                        } else {
-                            startCallIntent(phoneNumber.value)
-                        }
-                    }
-
-                    defaultToggleIcon.isVisible = phoneNumber.isPrimary
-                    defaultToggleIcon.applyColorFilter(getProperTextColor())
-                }
-            }
-            binding.contactNumbersImage.beVisible()
-            binding.contactNumbersHolder.beVisible()
-        } else {
-            binding.contactNumbersImage.beGone()
-            binding.contactNumbersHolder.beGone()
-        }
-
-        // make sure the Call and SMS buttons are visible if any phone number is shown
-        if (phoneNumbers.isNotEmpty()) {
-            binding.contactSendSms.beVisible()
-            binding.contactStartCall.beVisible()
-        }
-    }
-
-    // a contact cannot have different emails per contact source. Such contacts are handled as separate ones, not duplicates of each other
-    private fun setupEmails() {
-        binding.contactEmailsHolder.removeAllViews()
-        val emails = contact!!.emails
-        if (emails.isNotEmpty() && showFields and SHOW_EMAILS_FIELD != 0) {
-            emails.forEach {
-                ItemViewEmailBinding.inflate(layoutInflater, binding.contactEmailsHolder, false).apply {
-                    val email = it
-                    binding.contactEmailsHolder.addView(root)
-                    contactEmail.text = email.value
-                    contactEmailType.text = getEmailTypeText(email.type, email.label)
-                    root.copyOnLongClick(email.value)
-
-                    root.setOnClickListener {
-                        sendEmailIntent(email.value)
-                    }
-                }
-            }
-            binding.contactEmailsImage.beVisible()
-            binding.contactEmailsHolder.beVisible()
-        } else {
-            binding.contactEmailsImage.beGone()
-            binding.contactEmailsHolder.beGone()
-        }
-    }
-
-    private fun setupAddresses() {
-        var addresses = contact!!.addresses.toMutableSet() as LinkedHashSet<Address>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                addresses.addAll(it.addresses)
-            }
-        }
-
-        addresses = addresses.sortedBy { it.type }.toMutableSet() as LinkedHashSet<Address>
-        fullContact!!.addresses = addresses.toMutableList() as ArrayList<Address>
-        binding.contactAddressesHolder.removeAllViews()
-
-        if (addresses.isNotEmpty() && showFields and SHOW_ADDRESSES_FIELD != 0) {
-            addresses.forEach {
-                ItemViewAddressBinding.inflate(layoutInflater, binding.contactAddressesHolder, false).apply {
-                    val address = it
-                    binding.contactAddressesHolder.addView(root)
-                    contactAddress.text = address.value
-                    contactAddressType.text = getAddressTypeText(address.type, address.label)
-                    root.copyOnLongClick(address.value)
-
-                    root.setOnClickListener {
-                        sendAddressIntent(address.value)
-                    }
-                }
-            }
-            binding.contactAddressesImage.beVisible()
-            binding.contactAddressesHolder.beVisible()
-        } else {
-            binding.contactAddressesImage.beGone()
-            binding.contactAddressesHolder.beGone()
-        }
-    }
-
-    private fun setupIMs() {
-        var IMs = contact!!.IMs.toMutableSet() as LinkedHashSet<IM>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                IMs.addAll(it.IMs)
-            }
-        }
-
-        IMs = IMs.sortedBy { it.type }.toMutableSet() as LinkedHashSet<IM>
-        fullContact!!.IMs = IMs.toMutableList() as ArrayList<IM>
-        binding.contactImsHolder.removeAllViews()
-
-        if (IMs.isNotEmpty() && showFields and SHOW_IMS_FIELD != 0) {
-            IMs.forEach {
-                ItemViewImBinding.inflate(layoutInflater, binding.contactImsHolder, false).apply {
-                    val IM = it
-                    binding.contactImsHolder.addView(root)
-                    contactIm.text = IM.value
-                    contactImType.text = getIMTypeText(IM.type, IM.label)
-                    root.copyOnLongClick(IM.value)
-                }
-            }
-            binding.contactImsImage.beVisible()
-            binding.contactImsHolder.beVisible()
-        } else {
-            binding.contactImsImage.beGone()
-            binding.contactImsHolder.beGone()
-        }
-    }
-
-    private fun setupEvents() {
-        var events = contact!!.events.toMutableSet() as LinkedHashSet<Event>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                events.addAll(it.events)
-            }
-        }
-
-        events = events.sortedBy { it.type }.toMutableSet() as LinkedHashSet<Event>
-        fullContact!!.events = events.toMutableList() as ArrayList<Event>
-        binding.contactEventsHolder.removeAllViews()
-
-        if (events.isNotEmpty() && showFields and SHOW_EVENTS_FIELD != 0) {
-            events.forEach {
-                ItemViewEventBinding.inflate(layoutInflater, binding.contactEventsHolder, false).apply {
-                    binding.contactEventsHolder.addView(root)
-                    it.value.getDateTimeFromDateString(true, contactEvent)
-                    contactEventType.setText(getEventTextId(it.type))
-                    root.copyOnLongClick(it.value)
-                }
-            }
-            binding.contactEventsImage.beVisible()
-            binding.contactEventsHolder.beVisible()
-        } else {
-            binding.contactEventsImage.beGone()
-            binding.contactEventsHolder.beGone()
-        }
-    }
-
-    private fun setupWebsites() {
-        var websites = contact!!.websites.toMutableSet() as LinkedHashSet<String>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                websites.addAll(it.websites)
-            }
-        }
-
-        websites = websites.sorted().toMutableSet() as LinkedHashSet<String>
-        fullContact!!.websites = websites.toMutableList() as ArrayList<String>
-        binding.contactWebsitesHolder.removeAllViews()
-
-        if (websites.isNotEmpty() && showFields and SHOW_WEBSITES_FIELD != 0) {
-            websites.forEach {
-                val url = it
-                ItemWebsiteBinding.inflate(layoutInflater, binding.contactWebsitesHolder, false).apply {
-                    binding.contactWebsitesHolder.addView(root)
-                    contactWebsite.text = url
-                    root.copyOnLongClick(url)
-
-                    root.setOnClickListener {
-                        openWebsiteIntent(url)
-                    }
-                }
-            }
-            binding.contactWebsitesImage.beVisible()
-            binding.contactWebsitesHolder.beVisible()
-        } else {
-            binding.contactWebsitesImage.beGone()
-            binding.contactWebsitesHolder.beGone()
-        }
-    }
-
-    private fun setupGroups() {
-        var groups = contact!!.groups.toMutableSet() as LinkedHashSet<Group>
-
-        if (mergeDuplicate) {
-            duplicateContacts.forEach {
-                groups.addAll(it.groups)
-            }
-        }
-
-        groups = groups.sortedBy { it.title }.toMutableSet() as LinkedHashSet<Group>
-        fullContact!!.groups = groups.toMutableList() as ArrayList<Group>
-        binding.contactGroupsHolder.removeAllViews()
-
-        if (groups.isNotEmpty() && showFields and SHOW_GROUPS_FIELD != 0) {
-            groups.forEach {
-                ItemViewGroupBinding.inflate(layoutInflater, binding.contactGroupsHolder, false).apply {
-                    val group = it
-                    binding.contactGroupsHolder.addView(root)
-                    contactGroup.text = group.title
-                    root.copyOnLongClick(group.title)
-                }
-            }
-            binding.contactGroupsImage.beVisible()
-            binding.contactGroupsHolder.beVisible()
-        } else {
-            binding.contactGroupsImage.beGone()
-            binding.contactGroupsHolder.beGone()
-        }
-    }
-
-    private fun setupContactSources() {
-        binding.contactSourcesHolder.removeAllViews()
-        if (showFields and SHOW_CONTACT_SOURCE_FIELD != 0) {
-            var sources = HashMap<Contact, String>()
-            sources[contact!!] = getPublicContactSourceSync(contact!!.source, contactSources)
-
-            if (mergeDuplicate) {
-                duplicateContacts.forEach {
-                    sources[it] = getPublicContactSourceSync(it.source, contactSources)
-                }
-            }
-
-            if (sources.size > 1) {
-                sources = sources.toList().sortedBy { (key, value) -> value.lowercase(Locale.getDefault()) }.toMap() as LinkedHashMap<Contact, String>
-            }
-
-            for ((key, value) in sources) {
-                ItemViewContactSourceBinding.inflate(layoutInflater, binding.contactSourcesHolder, false).apply {
-                    contactSource.text = if (value == "") getString(R.string.phone_storage) else value
-                    contactSource.copyOnLongClick(value)
-                    binding.contactSourcesHolder.addView(root)
-
-                    contactSource.setOnClickListener {
-                        launchEditContact(key, true)
-                    }
-
-                    if (value.lowercase(Locale.getDefault()) == WHATSAPP) {
-                        contactSourceImage.setImageDrawable(getPackageDrawable(WHATSAPP_PACKAGE))
-                        contactSourceImage.beVisible()
-                        contactSourceImage.setOnClickListener {
-                            showSocialActions(key.id)
-                        }
-                    }
-
-                    if (value.lowercase(Locale.getDefault()) == SIGNAL) {
-                        contactSourceImage.setImageDrawable(getPackageDrawable(SIGNAL_PACKAGE))
-                        contactSourceImage.beVisible()
-                        contactSourceImage.setOnClickListener {
-                            showSocialActions(key.id)
-                        }
-                    }
-
-                    if (value.lowercase(Locale.getDefault()) == VIBER) {
-                        contactSourceImage.setImageDrawable(getPackageDrawable(VIBER_PACKAGE))
-                        contactSourceImage.beVisible()
-                        contactSourceImage.setOnClickListener {
-                            showSocialActions(key.id)
-                        }
-                    }
-
-                    if (value.lowercase(Locale.getDefault()) == TELEGRAM) {
-                        contactSourceImage.setImageDrawable(getPackageDrawable(TELEGRAM_PACKAGE))
-                        contactSourceImage.beVisible()
-                        contactSourceImage.setOnClickListener {
-                            showSocialActions(key.id)
-                        }
-                    }
-
-                    if (value.lowercase(Locale.getDefault()) == THREEMA) {
-                        contactSourceImage.setImageDrawable(getPackageDrawable(THREEMA_PACKAGE))
-                        contactSourceImage.beVisible()
-                        contactSourceImage.setOnClickListener {
-                            showSocialActions(key.id)
-                        }
-                    }
-                }
-            }
-
-            binding.contactSourceImage.beVisible()
-            binding.contactSourcesHolder.beVisible()
-        } else {
-            binding.contactSourceImage.beGone()
-            binding.contactSourcesHolder.beGone()
-        }
-    }
-
-    private fun setupNotes() {
-        val notes = contact!!.notes
-        if (notes.isNotEmpty() && showFields and SHOW_NOTES_FIELD != 0) {
-            binding.contactNotes.text = notes
-            binding.contactNotesImage.beVisible()
-            binding.contactNotes.beVisible()
-            binding.contactNotes.copyOnLongClick(notes)
-        } else {
-            binding.contactNotesImage.beGone()
-            binding.contactNotes.beGone()
-        }
-    }
-
-    private fun setupRingtone() {
-        if (showFields and SHOW_RINGTONE_FIELD != 0) {
-            binding.contactRingtoneImage.beVisible()
-            binding.contactRingtone.beVisible()
-
-            val ringtone = contact!!.ringtone
-            if (ringtone?.isEmpty() == true) {
-                binding.contactRingtone.text = getString(org.fossify.commons.R.string.no_sound)
-            } else if (ringtone?.isNotEmpty() == true && ringtone != getDefaultRingtoneUri().toString()) {
-                if (ringtone == SILENT) {
-                    binding.contactRingtone.text = getString(org.fossify.commons.R.string.no_sound)
-                } else {
-                    systemRingtoneSelected(Uri.parse(ringtone))
-                }
-            } else {
-                binding.contactRingtoneImage.beGone()
-                binding.contactRingtone.beGone()
                 return
             }
+        } else if (contact == null) {
+            finish()
+            return
+        }
 
-            binding.contactRingtone.copyOnLongClick(binding.contactRingtone.text.toString())
+        ContactsHelper(this).getContactSources { sources ->
+            contactSources = sources
+            runOnUiThread { rebuildUiState() }
+        }
 
-            binding.contactRingtone.setOnClickListener {
-                val ringtonePickerIntent = getRingtonePickerIntent()
-                try {
-                    startActivityForResult(ringtonePickerIntent, INTENT_SELECT_RINGTONE)
-                } catch (e: Exception) {
-                    val currentRingtone = contact!!.ringtone ?: getDefaultAlarmSound(RingtoneManager.TYPE_RINGTONE).uri
-                    SelectAlarmSoundDialog(this@ViewContactActivity,
-                        currentRingtone,
-                        AudioManager.STREAM_RING,
-                        PICK_RINGTONE_INTENT_ID,
-                        RingtoneManager.TYPE_RINGTONE,
-                        true,
-                        onAlarmPicked = {
-                            binding.contactRingtone.text = it?.title
-                            ringtoneUpdated(it?.uri)
-                        },
-                        onAlarmSoundDeleted = {}
-                    )
-                }
-            }
-        } else {
-            binding.contactRingtoneImage.beGone()
-            binding.contactRingtone.beGone()
+        getDuplicateContacts(contact!!, false) { duplicates ->
+            duplicateContacts = duplicates
+            duplicateInitialized = true
+            runOnUiThread { rebuildUiState() }
         }
     }
 
-    private fun setupOrganization() {
-        val organization = contact!!.organization
-        if (organization.isNotEmpty() && showFields and SHOW_ORGANIZATION_FIELD != 0) {
-            binding.contactOrganizationCompany.text = organization.company
-            binding.contactOrganizationJobPosition.text = organization.jobPosition
-            binding.contactOrganizationImage.beGoneIf(organization.isEmpty())
-            binding.contactOrganizationCompany.beGoneIf(organization.company.isEmpty())
-            binding.contactOrganizationJobPosition.beGoneIf(organization.jobPosition.isEmpty())
-            binding.contactOrganizationCompany.copyOnLongClick(binding.contactOrganizationCompany.value)
-            binding.contactOrganizationJobPosition.copyOnLongClick(binding.contactOrganizationJobPosition.value)
+    private fun rebuildUiState() {
+        val c = contact ?: return
+        if (isFinishing || isDestroyed) return
+        val showFields = config.showContactFields
 
-            if (organization.company.isEmpty() && organization.jobPosition.isNotEmpty()) {
-                (binding.contactOrganizationImage.layoutParams as RelativeLayout.LayoutParams).addRule(
-                    RelativeLayout.ALIGN_TOP,
-                    binding.contactOrganizationJobPosition.id
+        val phones = collectMergedPhones(c)
+        fullContact?.phoneNumbers = ArrayList(phones)
+        val phoneRows = if (showFields and SHOW_PHONE_NUMBERS_FIELD != 0) {
+            phones.map { p ->
+                ViewPhoneRow(
+                    displayValue = if (config.formatPhoneNumbers) p.value.formatPhoneNumber() else p.value,
+                    rawValue = p.value,
+                    typeLabel = getPhoneNumberTypeText(p.type, p.label),
+                    isPrimary = p.isPrimary,
                 )
             }
         } else {
-            binding.contactOrganizationImage.beGone()
-            binding.contactOrganizationCompany.beGone()
-            binding.contactOrganizationJobPosition.beGone()
+            emptyList()
+        }
+
+        val emailRows = if (showFields and SHOW_EMAILS_FIELD != 0) {
+            c.emails.map { e -> ViewTypedRow(e.value, getEmailTypeText(e.type, e.label)) }
+        } else {
+            emptyList()
+        }
+
+        val mergedAddresses = LinkedHashSet<Address>().apply {
+            addAll(c.addresses)
+            if (mergeDuplicate) duplicateContacts.forEach { addAll(it.addresses) }
+        }.sortedBy { it.type }
+        fullContact?.addresses = ArrayList(mergedAddresses)
+        val addressRows = if (showFields and SHOW_ADDRESSES_FIELD != 0) {
+            mergedAddresses.map { a -> ViewTypedRow(a.value, getAddressTypeText(a.type, a.label)) }
+        } else {
+            emptyList()
+        }
+
+        val mergedIms = LinkedHashSet<IM>().apply {
+            addAll(c.IMs)
+            if (mergeDuplicate) duplicateContacts.forEach { addAll(it.IMs) }
+        }.sortedBy { it.type }
+        fullContact?.IMs = ArrayList(mergedIms)
+        val imRows = if (showFields and SHOW_IMS_FIELD != 0) {
+            mergedIms.map { im -> ViewTypedRow(im.value, getIMTypeText(im.type, im.label)) }
+        } else {
+            emptyList()
+        }
+
+        val mergedEvents = LinkedHashSet<Event>().apply {
+            addAll(c.events)
+            if (mergeDuplicate) duplicateContacts.forEach { addAll(it.events) }
+        }.sortedBy { it.type }
+        fullContact?.events = ArrayList(mergedEvents)
+        val eventRows = if (showFields and SHOW_EVENTS_FIELD != 0) {
+            mergedEvents.map { ev ->
+                val formatted = ev.value.getDateTimeFromDateString(false)?.toString(config.dateFormat) ?: ev.value
+                ViewTypedRow(formatted, getString(getEventTextId(ev.type)))
+            }
+        } else {
+            emptyList()
+        }
+
+        val mergedWebsites = LinkedHashSet<String>().apply {
+            addAll(c.websites)
+            if (mergeDuplicate) duplicateContacts.forEach { addAll(it.websites) }
+        }.sorted()
+        fullContact?.websites = ArrayList(mergedWebsites)
+        val websiteRows = if (showFields and SHOW_WEBSITES_FIELD != 0) mergedWebsites else emptyList()
+
+        val mergedGroups = LinkedHashSet<Group>().apply {
+            addAll(c.groups)
+            if (mergeDuplicate) duplicateContacts.forEach { addAll(it.groups) }
+        }.sortedBy { it.title }
+        fullContact?.groups = ArrayList(mergedGroups)
+        val groupRows = if (showFields and SHOW_GROUPS_FIELD != 0) mergedGroups else emptyList()
+
+        val sourceRows = if (showFields and SHOW_CONTACT_SOURCE_FIELD != 0) {
+            val map = LinkedHashMap<Contact, String>()
+            map[c] = getPublicContactSourceSync(c.source, contactSources)
+            if (mergeDuplicate) {
+                duplicateContacts.forEach { dup ->
+                    map[dup] = getPublicContactSourceSync(dup.source, contactSources)
+                }
+            }
+            map.entries
+                .sortedBy { it.value.lowercase(Locale.getDefault()) }
+                .map { (srcContact, srcName) ->
+                    val display = srcName.ifEmpty { getString(R.string.phone_storage) }
+                    ViewSourceRow(
+                        contact = srcContact,
+                        label = display,
+                        hasSocialActions = srcName.lowercase(Locale.getDefault()) in SOCIAL_SOURCES,
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        val ringtoneLabel = resolveRingtoneLabel(c, showFields)
+        val showNameFields = showFields and (
+            SHOW_PREFIX_FIELD or SHOW_FIRST_NAME_FIELD or SHOW_MIDDLE_NAME_FIELD or
+                SHOW_SURNAME_FIELD or SHOW_SUFFIX_FIELD
+            ) != 0
+
+        val orgVisible = showFields and SHOW_ORGANIZATION_FIELD != 0
+        val notesVisible = showFields and SHOW_NOTES_FIELD != 0
+
+        uiState = ViewContactUiState(
+            isLoading = false,
+            contactId = c.id,
+            displayName = c.getNameToDisplay(),
+            showName = showNameFields && !c.isABusinessContact(),
+            nickname = c.nickname,
+            photoUri = c.photoUri,
+            photoBitmap = c.photo,
+            isStarred = c.starred == 1,
+            isPrivate = c.isPrivate(),
+            organizationCompany = if (orgVisible) c.organization.company else "",
+            organizationJobPosition = if (orgVisible) c.organization.jobPosition else "",
+            phoneNumbers = phoneRows,
+            emails = emailRows,
+            addresses = addressRows,
+            ims = imRows,
+            events = eventRows,
+            websites = websiteRows,
+            groups = groupRows,
+            sources = sourceRows,
+            ringtoneLabel = ringtoneLabel,
+            notes = if (notesVisible) c.notes else "",
+        )
+    }
+
+    private fun collectMergedPhones(c: Contact): List<PhoneNumber> {
+        val phoneNumbers = LinkedHashSet<PhoneNumber>(c.phoneNumbers)
+        if (mergeDuplicate) {
+            duplicateContacts.forEach { phoneNumbers.addAll(it.phoneNumbers) }
+        }
+        if (duplicateInitialized) {
+            val contactDefaults = c.phoneNumbers.filter { it.isPrimary }
+            val dupDefaults = duplicateContacts.flatMap { it.phoneNumbers }.filter { it.isPrimary }
+            val allDefaults = (contactDefaults + dupDefaults).toSet()
+            if (allDefaults.size > 1 && allDefaults.distinctBy { it.normalizedNumber }.size > 1) {
+                phoneNumbers.forEach { it.isPrimary = false }
+            } else if (allDefaults.size == 1) {
+                val def = allDefaults.first()
+                phoneNumbers.find { it.normalizedNumber == def.normalizedNumber && !it.isPrimary }?.isPrimary = true
+            }
+        }
+        return phoneNumbers
+            .distinctBy {
+                if (it.normalizedNumber.length >= COMPARABLE_PHONE_NUMBER_LENGTH) {
+                    it.normalizedNumber.substring(it.normalizedNumber.length - COMPARABLE_PHONE_NUMBER_LENGTH)
+                } else {
+                    it.normalizedNumber
+                }
+            }
+            .sortedBy { it.type }
+    }
+
+    private fun resolveRingtoneLabel(c: Contact, showFields: Int): String? {
+        if (showFields and SHOW_RINGTONE_FIELD == 0) return null
+        val ringtone = c.ringtone ?: return null
+        return when {
+            ringtone.isEmpty() || ringtone == SILENT -> getString(org.fossify.commons.R.string.no_sound)
+            ringtone == getDefaultRingtoneUri()?.toString() -> null
+            else -> try {
+                RingtoneManager.getRingtone(this, Uri.parse(ringtone))?.getTitle(this)
+                    ?: ringtone.getFilenameFromPath()
+            } catch (_: Exception) {
+                ringtone.getFilenameFromPath()
+            }
         }
     }
 
-    private fun showSocialActions(contactId: Int) {
+    private fun toggleFavorite() {
+        val c = contact ?: return
+        val newStarred = if (c.starred == 1) 0 else 1
+        c.starred = newStarred
+        uiState = uiState.copy(isStarred = newStarred == 1)
         ensureBackgroundThread {
-            val actions = getSocialActions(contactId)
-            runOnUiThread {
-                if (!isDestroyed && !isFinishing) {
-                    ChooseSocialDialog(this@ViewContactActivity, actions) { action ->
-                        Intent(Intent.ACTION_VIEW).apply {
-                            val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, action.dataId)
-                            setDataAndType(uri, action.mimetype)
-                            flags = Intent.FLAG_ACTIVITY_CLEAR_TASK
-                            try {
-                                startActivity(this)
-                            } catch (e: SecurityException) {
-                                handlePermission(PERMISSION_CALL_PHONE) { success ->
-                                    if (success) {
-                                        startActivity(this)
-                                    } else {
-                                        toast(org.fossify.commons.R.string.no_phone_call_permission)
-                                    }
-                                }
-                            } catch (e: ActivityNotFoundException) {
-                                toast(org.fossify.commons.R.string.no_app_found)
-                            } catch (e: Exception) {
-                                showErrorToast(e)
-                            }
-                        }
-                    }
-                }
-            }
+            val list = arrayListOf(c)
+            if (newStarred == 1) ContactsHelper(this).addFavorites(list) else ContactsHelper(this).removeFavorites(list)
+        }
+    }
+
+    private fun launchEditContact(target: Contact, editExactContact: Boolean) {
+        wasEditLaunched = true
+        duplicateInitialized = false
+        if (editExactContact) editContact(target) else editContact(target, config.mergeDuplicateContacts)
+    }
+
+    private fun launchRingtonePicker() {
+        val c = contact ?: return
+        val ringtonePickerIntent = getRingtonePickerIntent()
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(ringtonePickerIntent, INTENT_SELECT_RINGTONE)
+        } catch (_: Exception) {
+            val currentRingtone = c.ringtone ?: getDefaultAlarmSound(RingtoneManager.TYPE_RINGTONE).uri
+            SelectAlarmSoundDialog(
+                activity = this,
+                currentUri = currentRingtone,
+                audioStream = AudioManager.STREAM_RING,
+                pickAudioIntentId = PICK_RINGTONE_INTENT_ID,
+                type = RingtoneManager.TYPE_RINGTONE,
+                loopAudio = true,
+                onAlarmPicked = { sound ->
+                    ringtoneUpdated(sound?.uri)
+                    rebuildUiState()
+                },
+                onAlarmSoundDeleted = {},
+            )
         }
     }
 
     override fun customRingtoneSelected(ringtonePath: String) {
-        binding.contactRingtone.text = ringtonePath.getFilenameFromPath()
         ringtoneUpdated(ringtonePath)
+        rebuildUiState()
     }
 
     override fun systemRingtoneSelected(uri: Uri?) {
-        val contactRingtone = RingtoneManager.getRingtone(this, uri)
-        binding.contactRingtone.text = contactRingtone.getTitle(this)
         ringtoneUpdated(uri?.toString() ?: "")
+        rebuildUiState()
     }
 
     private fun ringtoneUpdated(path: String?) {
-        contact!!.ringtone = path
-
+        val c = contact ?: return
+        c.ringtone = path
         ensureBackgroundThread {
-            if (contact!!.isPrivate()) {
-                LocalContactsHelper(this).updateRingtone(contact!!.contactId, path ?: "")
+            if (c.isPrivate()) {
+                LocalContactsHelper(this).updateRingtone(c.contactId, path ?: "")
             } else {
-                ContactsHelper(this).updateRingtone(contact!!.contactId.toString(), path ?: "")
+                ContactsHelper(this).updateRingtone(c.contactId.toString(), path ?: "")
             }
         }
     }
 
-    private fun initializeDuplicateContacts(callback: () -> Unit) {
-        getDuplicateContacts(contact!!, false) {
-            duplicateContacts = it
+    private fun loadSocialActions(contactId: Int) {
+        ensureBackgroundThread {
+            val actions = getSocialActions(contactId)
             runOnUiThread {
-                callback()
-            }
-        }
-    }
-
-    private fun deleteContactWithMergeLogic() {
-        val addition = if (binding.contactSourcesHolder.childCount > 1 && mergeDuplicate) {
-            "\n\n${getString(R.string.delete_from_all_sources)}"
-        } else {
-            ""
-        }
-
-        val message = "${getString(org.fossify.commons.R.string.proceed_with_deletion)}$addition"
-        ConfirmationDialog(this, message) {
-            if (contact != null) {
-                ContactsHelper(this).deleteContact(contact!!, mergeDuplicate) {
-                    finish()
+                if (!isDestroyed && !isFinishing && actions.isNotEmpty()) {
+                    socialActionsDialogItems = actions
                 }
             }
         }
     }
 
-    private fun getStarDrawable(on: Boolean) =
-        resources.getDrawable(if (on) org.fossify.commons.R.drawable.ic_star_vector else org.fossify.commons.R.drawable.ic_star_outline_vector)
-
-    private fun hideBigContactPhoto() {
-        binding.contactPhotoBig.animate().alpha(0f).withEndAction { binding.contactPhotoBig.beGone() }.start()
-    }
-
-    private fun View.copyOnLongClick(value: String) {
-        setOnLongClickListener {
-            copyToClipboard(value)
-            true
+    private fun launchSocialAction(action: SocialAction) {
+        Intent(Intent.ACTION_VIEW).apply {
+            val uri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, action.dataId)
+            setDataAndType(uri, action.mimetype)
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TASK
+            try {
+                startActivity(this)
+            } catch (_: SecurityException) {
+                handlePermission(PERMISSION_CALL_PHONE) { success ->
+                    if (success) startActivity(this) else toast(org.fossify.commons.R.string.no_phone_call_permission)
+                }
+            } catch (_: ActivityNotFoundException) {
+                toast(org.fossify.commons.R.string.no_app_found)
+            } catch (e: Exception) {
+                showErrorToast(e)
+            }
         }
     }
 }

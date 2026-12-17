@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -51,8 +51,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -75,7 +73,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
@@ -88,7 +85,7 @@ import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -97,8 +94,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.NavigationItemIconPosition
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
@@ -123,11 +118,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -190,6 +181,7 @@ data class MainUiState(
     val hasContactsPermission: Boolean = true,
     val enabledTabs: List<MainDestination> = MainDestination.entries,
     val selectedTab: MainDestination = MainDestination.Contacts,
+    val sourcesFiltered: Boolean = false,
     val searchQuery: String = "",
     val contacts: List<Contact> = emptyList(),
     val favorites: List<Contact> = emptyList(),
@@ -222,6 +214,7 @@ data class MainCallbacks(
     val onDialpadClick: () -> Unit,
     val onSortClick: () -> Unit,
     val onFilterClick: () -> Unit,
+    val onClearSourceFilter: () -> Unit,
     val onViewTypeClick: () -> Unit,
     val onColumnCountClick: () -> Unit,
     val onSettingsClick: () -> Unit,
@@ -270,12 +263,14 @@ fun MainScreen(
         if (q.isEmpty()) state.groups else state.groups.filter { it.title.contains(q, ignoreCase = true) }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val showNavigation = !isInSelectionMode && !imeVisible
+    BoxWithConstraints(modifier = modifier.fillMaxSize().imePadding()) {
         val useRail = maxWidth >= 600.dp
         val gutter = if (maxWidth < 360.dp) 12.dp else 24.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            if (useRail && state.enabledTabs.size > 1) {
+            if (useRail && state.enabledTabs.size > 1 && showNavigation) {
                 WideNavigationRail(
                     modifier = Modifier.fillMaxHeight(),
                 ) {
@@ -311,14 +306,14 @@ fun MainScreen(
                     )
                 },
                 bottomBar = {
-                    if (!useRail && state.enabledTabs.size > 1 && !isInSelectionMode) {
+                    if (!useRail && state.enabledTabs.size > 1 && showNavigation) {
                         MainNavigationDock(state, callbacks.onTabSelected, gutter)
                     }
                 },
                 floatingActionButton = {
                     val motion = MaterialTheme.motionScheme
                     AnimatedVisibility(
-                        visible = !isInSelectionMode,
+                        visible = showNavigation,
                         enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                         exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
                     ) {
@@ -375,6 +370,17 @@ fun MainScreen(
                         )
                     } else {
                         Column(modifier = Modifier.fillMaxSize()) {
+                            if (state.sourcesFiltered && state.selectedTab != MainDestination.Groups) {
+                                TextButton(
+                                    onClick = callbacks.onClearSourceFilter,
+                                    enabled = !isInSelectionMode,
+                                    modifier = Modifier.padding(horizontal = gutter),
+                                ) {
+                                    Icon(Icons.Rounded.FilterList, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.show_all_sources))
+                                }
+                            }
                             if (!state.hasContactsPermission) {
                                 PermissionBanner(onRequestPermission = callbacks.onRequestPermissionClick)
                             }
@@ -480,7 +486,7 @@ private fun MainNavigationDock(
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val largeText = LocalDensity.current.fontScale > 1.3f
-    val insets = WindowInsets.navigationBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
+    val insets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
     Box(
         modifier = Modifier
@@ -619,123 +625,19 @@ private fun MainTopHeader(
                         }
                     }
                 }
-            } else if (state.selectedTab == MainDestination.Groups) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExpressiveDockedSearchBar(
-                        query = state.searchQuery,
-                        onQueryChange = callbacks.onSearchQueryChanged,
-                        placeholder = stringResource(R.string.search_groups),
-                        modifier = Modifier.weight(1f),
-                    )
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            toolbarContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        shape = CircleShape,
-                        expandedShadowElevation = 2.dp,
-                    ) {
-                        MainOverflowMenu(state, callbacks)
-                    }
-                }
             } else {
-                ContactListHeader(state, callbacks)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactListHeader(
-    state: MainUiState,
-    callbacks: MainCallbacks,
-) {
-    val placeholder = stringResource(
-        if (state.selectedTab == MainDestination.Contacts) R.string.search_contacts else R.string.search_favorites,
-    )
-    val colors = MaterialTheme.colorScheme
-    val focusManager = LocalFocusManager.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = callbacks.onSearchQueryChanged,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = placeholder },
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = if (state.searchQuery.isNotEmpty()) {
-                {
-                    IconButton(onClick = { callbacks.onSearchQueryChanged("") }) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.clear_search))
-                    }
+                val hint = when (state.selectedTab) {
+                    MainDestination.Contacts -> R.string.search_contacts
+                    MainDestination.Favorites -> R.string.search_favorites
+                    MainDestination.Groups -> R.string.search_groups
                 }
-            } else {
-                null
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            shape = MaterialTheme.shapes.large,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceContainerHigh,
-                unfocusedContainerColor = colors.surfaceContainerHigh,
-                unfocusedBorderColor = colors.outlineVariant,
-            ),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val buttonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                FilledTonalButton(
-                    onClick = callbacks.onSortClick,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxHeight(),
-                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
-                    contentPadding = buttonPadding,
+                ExpressiveDockedSearchBar(
+                    query = state.searchQuery,
+                    onQueryChange = callbacks.onSearchQueryChanged,
+                    placeholder = stringResource(hint),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(org.fossify.commons.R.string.sort_by))
+                    if (state.searchQuery.isEmpty()) MainOverflowMenu(state, callbacks)
                 }
-                FilledTonalButton(
-                    onClick = callbacks.onFilterClick,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxHeight(),
-                    shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
-                    contentPadding = buttonPadding,
-                ) {
-                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(org.fossify.commons.R.string.filter))
-                }
-            }
-            HorizontalFloatingToolbar(
-                expanded = true,
-                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                    toolbarContainerColor = colors.surfaceContainerHigh,
-                    toolbarContentColor = colors.onSurface,
-                ),
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                shape = CircleShape,
-                expandedShadowElevation = 2.dp,
-            ) {
-                MainOverflowMenu(state, callbacks)
             }
         }
     }
@@ -761,6 +663,24 @@ private fun MainOverflowMenu(
         ) {
             val itemModifier = Modifier.heightIn(min = 56.dp)
             val itemPadding = PaddingValues(horizontal = 20.dp)
+            if (state.selectedTab != MainDestination.Groups) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(org.fossify.commons.R.string.sort_by)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null) },
+                    onClick = {
+                        menuExpanded = false
+                        callbacks.onSortClick()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(org.fossify.commons.R.string.filter)) },
+                    leadingIcon = { Icon(Icons.Rounded.FilterList, null) },
+                    onClick = {
+                        menuExpanded = false
+                        callbacks.onFilterClick()
+                    },
+                )
+            }
             if (!state.showDialpadButton) {
                 DropdownMenuItem(
                     modifier = itemModifier,
@@ -909,7 +829,7 @@ private fun ContactsListTab(
             ) {
             grouped.forEach { (letter, groupContacts) ->
                 item(key = "header_$letter") {
-                    ExpressiveSectionHeader(title = letter, count = groupContacts.size)
+                    ExpressiveSectionHeader(title = letter)
                 }
                 itemsIndexed(
                     items = groupContacts,
@@ -1242,7 +1162,7 @@ fun ContactSegmentedRow(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         ),
-        leadingContent = if (showAvatar) {
+        leadingContent = if (showAvatar || selected) {
             {
                 ContactAvatar(
                     contact = contact,

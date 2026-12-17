@@ -227,6 +227,10 @@ class MainActivity : SimpleActivity(), RefreshContactsListener {
         onDialpadClick = { launchDialpad() },
         onSortClick = { showSortDialog = true },
         onFilterClick = { isFilterDialogOpen = true },
+        onClearSourceFilter = {
+            config.ignoredContactSources = hashSetOf()
+            refreshContacts(ALL_TABS_MASK)
+        },
         onViewTypeClick = { showViewTypeDialog = true },
         onColumnCountClick = { showColumnCountDialog = true },
         onSettingsClick = { launchSettings() },
@@ -605,6 +609,7 @@ class MainActivity : SimpleActivity(), RefreshContactsListener {
                     if (!isDestroyed && !isFinishing) {
                         uiState = uiState.copy(
                             isLoading = false,
+                            sourcesFiltered = config.ignoredContactSources.isNotEmpty(),
                             contacts = visibleContacts,
                             favorites = orderedFavorites,
                             groups = sortedGroups,

@@ -40,15 +40,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.fossify.commons.extensions.getNameLetter
 import org.fossify.commons.models.contacts.Contact
 import org.fossify.contacts.ui.theme.LocalContactsDarkTheme
 import kotlin.math.abs
@@ -148,10 +147,7 @@ fun ContactAvatarContent(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    val isDark = LocalContactsDarkTheme.current
-    val tone = ExpressiveAvatarTones[abs(name.hashCode()) % ExpressiveAvatarTones.size]
-    val containerColor = if (isDark) tone.darkContainer else tone.lightContainer
-    val contentColor = if (isDark) tone.darkContent else tone.lightContent
+    val (containerColor, contentColor) = avatarTonalColors(name)
     val shape = expressiveAvatarShape(style = style, seed = name.hashCode())
 
     val clickMod = if (onClick != null) {
@@ -198,19 +194,27 @@ fun ContactAvatarContent(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                val letter = name.getNameLetter()
+                val initials = extractContactInitials(name)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(containerColor),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (letter.isNotBlank()) {
+                    if (initials.isNotEmpty()) {
+                        // Keep the monogram inside the avatar while the adjacent name scales with text settings.
+                        val fontSize = with(LocalDensity.current) {
+                            val ratio = if (initials.length == 1) 0.42f else 0.36f
+                            (size * ratio).coerceAtMost(38.dp).toSp()
+                        }
                         Text(
-                            text = letter.uppercase(),
+                            text = initials,
                             color = contentColor,
-                            fontSize = (size.value * 0.42f).sp,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontSize = fontSize,
+                            lineHeight = fontSize * 1.2f,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
                         )
                     } else {
                         Icon(
@@ -310,5 +314,31 @@ private fun decodeContactBitmap(context: Context, photoUri: String): Bitmap? {
         }
     } catch (_: Exception) {
         null
+    }
+}
+
+@Composable
+private fun avatarTonalColors(seedText: String): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
+    val buckets = listOf(
+        scheme.primaryContainer to scheme.onPrimaryContainer,
+        scheme.secondaryContainer to scheme.onSecondaryContainer,
+        scheme.tertiaryContainer to scheme.onTertiaryContainer,
+    )
+    val index = Math.floorMod(seedText.hashCode(), buckets.size)
+    return buckets[index]
+}
+
+internal fun extractContactInitials(raw: String): String {
+    val cleaned = raw.trim()
+    if (cleaned.isEmpty()) return ""
+    val parts = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val lettersOnly = parts.mapNotNull { part ->
+        part.firstOrNull { it.isLetter() }?.uppercaseChar()
+    }
+    return when {
+        lettersOnly.size >= 2 -> "${lettersOnly.first()}${lettersOnly.last()}"
+        lettersOnly.size == 1 -> lettersOnly.first().toString()
+        else -> ""
     }
 }

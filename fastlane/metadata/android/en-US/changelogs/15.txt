@@ -1,0 +1,3 @@
+- Find Sort and Filter in the search bar menu. Tabs and floating buttons move out of the way while you type.
+- Show all contact sources with one tap when a source filter is active.
+- See matching initials and avatar colors in Contacts and Phone. Letter headings now appear without counts.

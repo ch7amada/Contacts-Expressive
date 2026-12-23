@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_launcher_name">Darempredoù</string>
     <string name="dialpad">Klavier niverenniñ</string>
     <string name="updating">Oc\'h hizivaat…</string>
     <string name="phone_storage">Stokañ ar pellgomzer</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_launcher_name">Kontakti</string>
     <string name="send_sms_to_contacts">Nosūtīt kontaktpersonām SMS</string>
     <string name="send_email_to_contacts">Nosūtīt kontaktpersonām e-pasta ziņojumu</string>
     <string name="no_groups">Nav kopu</string>

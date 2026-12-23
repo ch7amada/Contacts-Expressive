@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_launcher_name">Contactos</string>
     <string name="updating">Actualisante…</string>
     <string name="search_groups">Cercar gruppos</string>
     <string name="search_contacts">Cercar contactos</string>

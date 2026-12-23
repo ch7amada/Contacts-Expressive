@@ -1,0 +1,1 @@
+- The launcher now shows just "Contacts", translated into your language.
